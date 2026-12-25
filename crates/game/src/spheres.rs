@@ -19,7 +19,7 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::math::{DQuat, DVec3};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use phoenix_sim::flight_model::{G, Tuning};
+use phoenix_sim::flight_model::{G, MazeGeometry, Tuning};
 use phoenix_sim::sonar::{self, ContactKind, SonarObject, SonarScan, Surface};
 use phoenix_sim::{TerrainGround, terrain_gen::Terrain};
 
@@ -430,29 +430,41 @@ fn draw_sonar(
     // Echoes are kept in world space, so they stay put as we fly between
     // scans. Each echo is joined to the echoes of the neighbouring rays, so
     // surfaces read as a wire mesh rather than loose dots.
-    let neighbours = neighbours.get_or_insert_with(sonar::ray_neighbours);
-    let mut solid = vec![None; sonar::RAYS];
-    let mut water = vec![None; sonar::RAYS];
-    for echo in &sonar.scan.echoes {
-        let d = frame.dir(echo.position - frame.position) / range as f32;
-        let slot = if echo.surface == Surface::Water { &mut water } else { &mut solid };
-        slot[echo.ray] = Some((d, echo_colour(echo.surface, d.length())));
-    }
-    // An edge longer than this (relative to its distance from the ship) spans
-    // a drop or a gap between separate surfaces, and is left out.
-    let spacing = (4.0 * std::f32::consts::PI / sonar::RAYS as f32).sqrt();
-    for layer in [&solid, &water] {
-        for (i, list) in neighbours.iter().enumerate() {
-            let Some((a, ca)) = layer[i] else { continue };
-            for &j in list {
-                let Some((b, cb)) = layer[j] else { continue };
-                if a.length() > 1.0 || b.length() > 1.0 {
-                    continue;
+    // In a maze, each tunnel face the sonar touched is drawn as a square,
+    // like the tunnels in the main view.
+    if let Some(maze) = MazeGeometry::of(&net.scenario.map) {
+        draw_tunnel_faces(&mut g, c, &frame, range, &maze, &sonar.scan.echoes);
+    } else {
+        let neighbours = neighbours.get_or_insert_with(sonar::ray_neighbours);
+        let mut solid = vec![None; sonar::RAYS];
+        let mut water = vec![None; sonar::RAYS];
+        for echo in &sonar.scan.echoes {
+            let d = frame.dir(echo.position - frame.position) / range as f32;
+            let n = frame.dir(echo.normal);
+            let slot = if echo.surface == Surface::Water { &mut water } else { &mut solid };
+            slot[echo.ray] = Some((d, n, echo_colour(echo.surface, d.length(), n)));
+        }
+        // An edge longer than this (relative to its distance from the ship) spans
+        // a drop or a gap between separate surfaces, and is left out.
+        let spacing = (4.0 * std::f32::consts::PI / sonar::RAYS as f32).sqrt();
+        for layer in [&solid, &water] {
+            for (i, list) in neighbours.iter().enumerate() {
+                let Some((a, na, ca)) = layer[i] else { continue };
+                for &j in list {
+                    let Some((b, nb, cb)) = layer[j] else { continue };
+                    if a.length() > 1.0 || b.length() > 1.0 {
+                        continue;
+                    }
+                    if a.distance(b) > spacing * 2.5 * a.length().max(b.length()) + 0.04 {
+                        continue;
+                    }
+                    // Only join echoes on the same face: a tunnel wall and the
+                    // floor, or a near wall and a far one, stay apart.
+                    if !same_face(a, na, b, nb) {
+                        continue;
+                    }
+                    g.line_gradient(c + a, c + b, ca, cb);
                 }
-                if a.distance(b) > spacing * 2.5 * a.length().max(b.length()) + 0.04 {
-                    continue;
-                }
-                g.line_gradient(c + a, c + b, ca, cb);
             }
         }
     }
@@ -483,14 +495,87 @@ fn draw_sonar(
     }
 }
 
-/// Echo colour by surface, fading towards the edge of the range.
-fn echo_colour(surface: Surface, distance: f32) -> Color {
-    let fade = (1.15 - distance).clamp(0.25, 1.0);
-    match surface {
-        Surface::Ground => Color::srgba(0.4, 1.0, 0.45, 0.9 * fade),
-        Surface::Wall | Surface::Ceiling => Color::srgba(1.0, 0.75, 0.3, 0.95 * fade),
-        Surface::Water => Color::srgba(0.3, 0.6, 1.0, 0.7 * fade),
+/// Outline every rock face that an echo landed on, clipped to the sonar
+/// range. Maze walls are flat squares on a grid, so this draws exactly what
+/// is there instead of a mesh stretched between scattered echoes.
+fn draw_tunnel_faces(
+    g: &mut Gizmos<SphereGizmos>,
+    c: Vec3,
+    frame: &Frame,
+    range: f64,
+    maze: &MazeGeometry,
+    echoes: &[sonar::Echo],
+) {
+    let s = maze.maze.cell_size;
+    let mut faces: Vec<([i64; 3], usize, bool, Surface)> = Vec::new();
+    for echo in echoes.iter().filter(|e| e.surface != Surface::Water) {
+        let n = echo.normal;
+        let Some(axis) = (0..3).find(|&i| n[i].abs() > 0.99) else { continue };
+        // The rock cell just behind the echo owns the face.
+        let cell = maze.cell(echo.position - n * 0.05);
+        let face = (cell, axis, n[axis] > 0.0, echo.surface);
+        if !faces.iter().any(|f| f.0 == face.0 && f.1 == face.1 && f.2 == face.2) {
+            faces.push(face);
+        }
     }
+    for (cell, axis, positive, surface) in faces {
+        let min = maze.origin + DVec3::new(cell[0] as f64, cell[1] as f64, cell[2] as f64) * s;
+        let mut normal = DVec3::ZERO;
+        normal[axis] = if positive { 1.0 } else { -1.0 };
+        let mut base = min;
+        if positive {
+            base[axis] += s;
+        }
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        let (mut du, mut dv) = (DVec3::ZERO, DVec3::ZERO);
+        du[u] = s;
+        dv[v] = s;
+        let corners = [base, base + du, base + du + dv, base + dv];
+        let n = frame.dir(normal);
+        for k in 0..4 {
+            let (a, b) = (corners[k], corners[(k + 1) % 4]);
+            // Split each edge so the part outside the range can be dropped.
+            const PARTS: usize = 8;
+            for p in 0..PARTS {
+                let pa = a.lerp(b, p as f64 / PARTS as f64);
+                let pb = a.lerp(b, (p + 1) as f64 / PARTS as f64);
+                let da = frame.dir(pa - frame.position) / range as f32;
+                let db = frame.dir(pb - frame.position) / range as f32;
+                if da.length() > 1.0 || db.length() > 1.0 {
+                    continue;
+                }
+                g.line_gradient(
+                    c + da,
+                    c + db,
+                    echo_colour(surface, da.length(), n),
+                    echo_colour(surface, db.length(), n),
+                );
+            }
+        }
+    }
+}
+
+/// True when two echoes (positions and normals in the display frame) lie on
+/// one face: facing the same way, and in roughly the same plane, which allows
+/// for rolling terrain.
+fn same_face(a: Vec3, na: Vec3, b: Vec3, nb: Vec3) -> bool {
+    let off_plane = (b - a).dot(na).abs().max((a - b).dot(nb).abs());
+    na.dot(nb) > 0.9 && off_plane < 0.25 * a.distance(b) + 0.01
+}
+
+/// Echo colour by surface, shaded by which way the face points (so floors,
+/// walls and ceilings of a tunnel read apart) and fading towards the edge of
+/// the range.
+fn echo_colour(surface: Surface, distance: f32, normal: Vec3) -> Color {
+    let fade = (1.15 - distance).clamp(0.25, 1.0);
+    let light = Vec3::new(0.35, 1.0, 0.55).normalize();
+    let shade = 0.55 + 0.45 * normal.dot(light).max(0.0);
+    let (r, g, b, a) = match surface {
+        Surface::Ground => (0.4, 1.0, 0.45, 0.9),
+        Surface::Wall | Surface::Ceiling => (1.0, 0.75, 0.3, 0.95),
+        Surface::Water => (0.3, 0.6, 1.0, 0.7),
+    };
+    Color::srgba(r * shade, g * shade, b * shade, a * fade)
 }
 
 fn update_labels(
@@ -529,5 +614,30 @@ fn update_labels(
         if text.0 != s {
             text.0 = s;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn echoes_join_only_on_the_same_face() {
+        // Two points on a floor.
+        assert!(same_face(Vec3::new(0.0, -0.2, 0.0), Vec3::Y, Vec3::new(0.1, -0.2, 0.0), Vec3::Y));
+        // Floor and wall meeting in a corner.
+        assert!(!same_face(
+            Vec3::new(0.2, -0.2, 0.0),
+            Vec3::Y,
+            Vec3::new(0.2, -0.1, 0.0),
+            Vec3::NEG_X
+        ));
+        // Two parallel walls at different depths: same way, different planes.
+        assert!(!same_face(
+            Vec3::new(0.2, 0.0, 0.0),
+            Vec3::NEG_X,
+            Vec3::new(0.6, 0.0, 0.05),
+            Vec3::NEG_X
+        ));
     }
 }

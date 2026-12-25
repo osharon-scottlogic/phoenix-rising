@@ -65,6 +65,10 @@ pub struct Echo {
     pub ray: usize,
     /// World position of the echo.
     pub position: DVec3,
+    /// Unit normal of the surface at the echo, pointing out of it. Echoes
+    /// are only joined to neighbours on the same face, so tunnel walls, floors
+    /// and corners stay crisp.
+    pub normal: DVec3,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -147,7 +151,12 @@ fn cast(
             let y0 = origin.y + dir.y * prev;
             if (y0 - h) * (p.y - h) < 0.0 {
                 let tw = (h - origin.y) / dir.y;
-                echoes.push(Echo { surface: Surface::Water, ray, position: origin + dir * tw });
+                echoes.push(Echo {
+                    surface: Surface::Water,
+                    ray,
+                    position: origin + dir * tw,
+                    normal: DVec3::Y,
+                });
             }
         }
         if let Some(surface) = solid(map, ground, p) {
@@ -161,10 +170,52 @@ fn cast(
                     lo = mid;
                 }
             }
-            echoes.push(Echo { surface, ray, position: origin + dir * lo });
+            let (outside, inside) = (origin + dir * lo, origin + dir * hi);
+            let normal = surface_normal(map, ground, surface, outside, inside, dir);
+            echoes.push(Echo { surface, ray, position: outside, normal });
             return;
         }
         prev = t;
+    }
+}
+
+/// The normal of the face a ray entered between `outside` and `inside` (a
+/// few millimetres apart after bisection).
+fn surface_normal(
+    map: &MapDef,
+    ground: &dyn Ground,
+    surface: Surface,
+    outside: DVec3,
+    inside: DVec3,
+    dir: DVec3,
+) -> DVec3 {
+    let axis_normal = |axis: usize| {
+        let mut n = DVec3::ZERO;
+        n[axis] = -dir[axis].signum();
+        n
+    };
+    match surface {
+        Surface::Ground => ground.normal(outside.x, outside.z),
+        Surface::Ceiling => DVec3::NEG_Y,
+        Surface::Water => DVec3::Y,
+        Surface::Wall => {
+            if inside.x.abs() > map.size[0] / 2.0 {
+                axis_normal(0)
+            } else if inside.z.abs() > map.size[2] / 2.0 {
+                axis_normal(2)
+            } else if let Some(maze) = MazeGeometry::of(map) {
+                // The axis on which the ray changed cell is the face it hit;
+                // at an exact edge, take the axis it was moving along most.
+                let (a, b) = (maze.cell(outside), maze.cell(inside));
+                (0..3)
+                    .filter(|&i| a[i] != b[i])
+                    .max_by(|&i, &j| dir[i].abs().total_cmp(&dir[j].abs()))
+                    .map(axis_normal)
+                    .unwrap_or(-dir)
+            } else {
+                -dir
+            }
+        }
     }
 }
 
@@ -285,6 +336,43 @@ mod tests {
         for e in ground {
             assert!(e.position.y.abs() < 0.1);
             assert!(e.position.distance(me) <= 120.0 + 1e-9);
+        }
+    }
+
+    #[test]
+    fn echoes_carry_the_normal_of_the_face_they_hit() {
+        let m = map(None);
+        let s = scan(&m, &FlatGround(0.0), DVec3::new(950.0, 50.0, 0.0), 120.0, []);
+        for e in &s.echoes {
+            let want = match e.surface {
+                Surface::Ground => DVec3::Y,
+                Surface::Wall => DVec3::NEG_X,
+                other => panic!("unexpected {other:?}"),
+            };
+            assert!(e.normal.abs_diff_eq(want, 1e-9), "{e:?}");
+        }
+    }
+
+    #[test]
+    fn maze_echoes_know_which_tunnel_face_they_hit() {
+        use phoenix_protocol::Maze;
+        // One open 40 m cell in the middle of a 3 x 3 x 3 block of rock.
+        let rock = || vec!["###".to_string(), "###".into(), "###".into()];
+        let mut m = map(None);
+        m.size = [120.0, 120.0, 120.0];
+        m.maze = Some(Maze {
+            cell_size: 40.0,
+            layers: vec![rock(), vec!["###".into(), "#.#".into(), "###".into()], rock()],
+        });
+        let s = scan(&m, &FlatGround(-1000.0), DVec3::new(0.0, 60.0, 0.0), 120.0, []);
+        assert_eq!(s.echoes.len(), RAYS, "every ray hits the room");
+        for e in &s.echoes {
+            // The normal points back into the room, along one axis, and the
+            // echo lies on that face (20 m from the centre).
+            let to_centre = DVec3::new(0.0, 60.0, 0.0) - e.position;
+            assert!(e.normal.dot(to_centre) > 0.0, "{e:?}");
+            assert!((e.normal.abs().max_element() - 1.0).abs() < 1e-9, "{e:?}");
+            assert!((e.normal.dot(to_centre) - 20.0).abs() < 0.1, "{e:?}");
         }
     }
 
