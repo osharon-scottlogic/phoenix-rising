@@ -1,5 +1,5 @@
 //! Drawing a map's maze: rock faces wherever an open cell meets rock, tiled
-//! in a two-tone checker so motion reads in a long tunnel, with glowing seams
+//! in a flat two-tone checker so motion reads in a long tunnel, with glowing seams
 //! along every face edge. Collisions live in `flight-model`; this is looks.
 
 use bevy::asset::RenderAssetUsages;
@@ -9,6 +9,7 @@ use phoenix_sim::flight_model::MazeGeometry;
 
 use crate::origin::WorldPos;
 use crate::terrain::ScenarioEntity;
+use crate::toon::{self, palette};
 
 /// Tiles per face side, for the checker.
 const TILES: usize = 2;
@@ -38,12 +39,8 @@ pub fn spawn_maze(
     commands.spawn((
         ScenarioEntity,
         Mesh3d(meshes.add(rock)),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            perceptual_roughness: 0.85,
-            metallic: 0.15,
-            ..default()
-        })),
+        // Flat colours are baked into the vertices (see `toon`).
+        MeshMaterial3d(materials.add(toon::flat(Color::WHITE))),
         WorldPos(maze.origin),
         Transform::default(),
         Visibility::default(),
@@ -60,28 +57,6 @@ pub fn spawn_maze(
         Transform::default(),
         Visibility::default(),
     ));
-    // Underground: no sun. A cool key light from above and a warm fill from
-    // below keep floors, walls and ceilings apart.
-    commands.spawn((
-        ScenarioEntity,
-        DirectionalLight { illuminance: 3_500.0, shadow_maps_enabled: false, ..default() },
-        Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, 0.4, -1.1, 0.0)),
-    ));
-    commands.spawn((
-        ScenarioEntity,
-        DirectionalLight {
-            color: Color::srgb(1.0, 0.7, 0.45),
-            illuminance: 1_200.0,
-            shadow_maps_enabled: false,
-            ..default()
-        },
-        Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, 2.5, 1.2, 0.0)),
-    ));
-    commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.55, 0.65, 0.8),
-        brightness: 400.0,
-        ..default()
-    });
 }
 
 /// The rock faces (triangles) and their seams (lines), in metres from the
@@ -153,16 +128,19 @@ fn maze_meshes(maze: &MazeGeometry) -> (Mesh, Mesh) {
     (rock, seams)
 }
 
-/// Floors rust-brown, ceilings slate, walls blue-grey; each layer up is a
-/// little warmer so the levels of the mine are told apart.
+/// Floors coral, walls lilac, ceilings dusk blue: flat colours, darkest
+/// overhead like a light from above. Each layer up is a little warmer so the
+/// levels of the mine are told apart. Checker tiles alternate in two hard
+/// steps so motion reads in a long tunnel.
 fn face_colour(dir: [i64; 3], layer: i64, light: bool) -> [f32; 4] {
-    let c: [f32; 3] = match dir {
-        [0, -1, 0] => [0.45, 0.30, 0.22],
-        [0, 1, 0] => [0.30, 0.32, 0.36],
-        _ => [0.38, 0.42, 0.48],
-    };
+    let base = match dir {
+        [0, -1, 0] => palette::ROCK,
+        [0, 1, 0] => Color::srgb(0.42, 0.4, 0.62),
+        _ => palette::HIGH_ROCK,
+    }
+    .to_srgba();
     let warm = layer as f32 * 0.04;
-    let shade = if light { 1.0 } else { 0.78 };
+    let shade = if light { 1.0 } else { 0.82 };
     let lin = |v: f32| (v * shade).clamp(0.0, 1.0).powf(2.2);
-    [lin(c[0] + warm), lin(c[1]), lin(c[2] - warm * 0.5), 1.0]
+    [lin(base.red + warm), lin(base.green), lin(base.blue - warm * 0.5), 1.0]
 }
