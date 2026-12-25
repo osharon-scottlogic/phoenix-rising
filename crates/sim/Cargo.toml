@@ -1,0 +1,15 @@
+[package]
+name = "phoenix-sim"
+description = "The authoritative simulation and the message-driven server that hosts it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam.workspace = true
+phoenix-flight-model.workspace = true
+phoenix-terrain-gen.workspace = true
+phoenix-protocol.workspace = true
+
+[dev-dependencies]
+serde.workspace = true

@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+glam = { version = "0.33", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+bevy = { version = "0.20.1", default-features = false }
+wasm-bindgen = "=0.2.131"
+web-sys = "0.3"
+js-sys = "0.3"
+tungstenite = "0.30"
+
+phoenix-flight-model = { path = "crates/flight-model" }
+phoenix-terrain-gen = { path = "crates/terrain-gen" }
+phoenix-protocol = { path = "crates/protocol" }
+phoenix-sim = { path = "crates/sim" }
+phoenix-game = { path = "crates/game" }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+# Faster WASM builds while iterating: scripts/build-wasm.sh --dev
+[profile.wasm-dev]
+inherits = "dev"
+debug = false
+
+[profile.test]
+opt-level = 2

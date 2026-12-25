@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Phoenix Rising</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="phoenix" tabindex="0" aria-label="Game view"></canvas>
+    </div>
+
+    <section id="loading" class="overlay">
+      <h1>Phoenix Rising</h1>
+      <p id="loading-text">Loading the engine…</p>
+      <div class="progress"><div id="loading-bar"></div></div>
+    </section>
+
+    <section id="menu" class="overlay hidden">
+      <h1>Phoenix Rising</h1>
+      <p class="sub">First flight: reach the golden beacon.</p>
+      <button id="start" class="primary">Start flight</button>
+
+      <form id="join" class="row">
+        <input id="join-url" type="url" placeholder="wss://your-server.example" required />
+        <button type="submit">Join server</button>
+      </form>
+
+      <details>
+        <summary>Settings</summary>
+        <label class="row"><input id="invert-pitch" type="checkbox" /> Push up to climb (invert pitch)</label>
+        <label class="row">Speed blur <input id="speed-blur" type="range" min="0" max="1" step="0.05" /></label>
+      </details>
+
+      <details open>
+        <summary>Controls</summary>
+        <table class="keys">
+          <tr><td>W / S or ↑ / ↓</td><td>Nose down / up</td></tr>
+          <tr><td>A / D or ← / →</td><td>Roll left / right</td></tr>
+          <tr><td>Space or K</td><td>Gas</td></tr>
+          <tr><td>Shift or J</td><td>Brake (and reverse)</td></tr>
+          <tr><td>Gas + brake</td><td>Drift</td></tr>
+          <tr><td>P</td><td>Pause</td></tr>
+          <tr><td>Esc</td><td>Release the controls</td></tr>
+          <tr><td>Gamepad</td><td>Left stick, RT gas, LT brake</td></tr>
+        </table>
+      </details>
+      <p class="about" id="about"></p>
+    </section>
+
+    <section id="paused" class="overlay hidden">
+      <h2>Paused</h2>
+      <button id="resume" class="primary">Resume</button>
+      <button class="restart">Restart</button>
+      <button class="quit">Quit to menu</button>
+    </section>
+
+    <section id="outcome" class="overlay hidden">
+      <h2 id="outcome-title"></h2>
+      <p id="outcome-text"></p>
+      <button class="restart primary">Fly again</button>
+      <button class="quit">Quit to menu</button>
+    </section>
+
+    <button id="pause-button" class="hidden" title="Pause (P)">❚❚</button>
+    <div id="hint" class="hidden">Click the view to take the controls</div>
+    <div id="toast" class="hidden" role="alert"></div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

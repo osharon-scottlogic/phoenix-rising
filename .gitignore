@@ -155,3 +155,13 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Rust
+/target
+
+# Generated WASM bindings (scripts/build-wasm.sh)
+web/src/wasm/
+
+# Playwright
+web/test-results/
+web/playwright-report/

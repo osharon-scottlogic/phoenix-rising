@@ -1,0 +1,32 @@
+[package]
+name = "phoenix-game"
+description = "Bevy client plugins: aircraft, terrain, camera, instruments, input, world origin, net."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+phoenix-sim.workspace = true
+phoenix-protocol.workspace = true
+phoenix-terrain-gen.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+bevy = { workspace = true, features = [
+  "std",
+  "default_app",
+  "3d_bevy_render",
+  "ui_bevy_render",
+  "bevy_winit",
+  "default_font",
+  "webgl2",
+] }
+
+# Gamepads come from the browser's Gamepad API on the web. Natively gilrs
+# needs libudev, which CI and Codespaces don't need for checks and tests.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { workspace = true, features = ["bevy_gilrs"] }
+
+# Native builds (checks, tests, a desktop window for debugging) need a
+# windowing backend for winit.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+bevy = { workspace = true, features = ["x11"] }

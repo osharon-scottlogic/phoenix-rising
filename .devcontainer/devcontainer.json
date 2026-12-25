@@ -1,0 +1,19 @@
+{
+  "name": "Phoenix Rising",
+  "image": "mcr.microsoft.com/devcontainers/rust:1-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+  "hostRequirements": { "cpus": 4, "memory": "8gb" },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "forwardPorts": [5173, 9001],
+  "portsAttributes": {
+    "5173": { "label": "Game (Vite dev server)", "onAutoForward": "openBrowser" },
+    "9001": { "label": "Multiplayer server (WebSocket)", "onAutoForward": "notify" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["rust-lang.rust-analyzer", "tamasfe.even-better-toml", "dbaeumer.vscode-eslint"]
+    }
+  }
+}

@@ -1,0 +1,229 @@
+use super::*;
+use phoenix_protocol::{EdgeBehaviour, TerrainParams, Water};
+
+const DT: f64 = 1.0 / 120.0;
+
+fn map(gravity: f64, water: Option<Water>) -> MapDef {
+    MapDef {
+        size: [2000.0, 600.0, 2000.0],
+        edge: EdgeBehaviour::Wall,
+        gravity,
+        water,
+        terrain: TerrainParams { seed: 0, cell_size: 8.0, amplitude: 0.0, feature_size: 100.0 },
+    }
+}
+
+fn run(
+    mut s: ShipState,
+    c: Controls,
+    map: &MapDef,
+    ground: f64,
+    seconds: f64,
+) -> (ShipState, Vec<Impact>) {
+    let tuning = Tuning::default();
+    let ground = FlatGround(ground);
+    let env = Env { map, ground: &ground, tuning: &tuning };
+    let mut impacts = Vec::new();
+    for _ in 0..(seconds / DT).round() as usize {
+        let (next, report) = step(&s, &c, &env, DT);
+        impacts.extend(report.impacts);
+        s = next;
+    }
+    (s, impacts)
+}
+
+fn ship_at(y: f64, speed: f64) -> ShipState {
+    let mut s = ShipState::new(DVec3::new(0.0, y, 0.0), 0.0, &Tuning::default(), 7);
+    s.speed = speed;
+    s
+}
+
+fn gas() -> Controls {
+    Controls { gas: true, ..Controls::NEUTRAL }
+}
+
+#[test]
+fn neutral_controls_in_level_flight_stay_level_for_10s() {
+    let m = map(0.0, None);
+    let start = ship_at(300.0, 50.0);
+    let (end, impacts) = run(start, Controls::NEUTRAL, &m, 0.0, 10.0);
+    assert!(impacts.is_empty());
+    assert!(end.forward().dot(start.forward()) > 0.9999);
+    assert!((end.position.y - 300.0).abs() < 0.01);
+    assert!((end.velocity().length() - 50.0).abs() < 1e-6, "speed is kept");
+}
+
+#[test]
+fn without_gas_the_ship_falls_under_gravity() {
+    let m = map(1.0, None);
+    let (end, _) = run(ship_at(300.0, 0.0), Controls::NEUTRAL, &m, 0.0, 2.0);
+    // About g t² / 2 = 19.6 m.
+    assert!((300.0 - end.position.y - 19.6).abs() < 0.5, "fell {}", 300.0 - end.position.y);
+}
+
+#[test]
+fn half_gravity_falls_half_as_far() {
+    let m = map(0.5, None);
+    let (end, _) = run(ship_at(300.0, 0.0), Controls::NEUTRAL, &m, 0.0, 2.0);
+    assert!((300.0 - end.position.y - 9.8).abs() < 0.5);
+}
+
+#[test]
+fn gas_with_nose_up_beats_gravity() {
+    let m = map(1.0, None);
+    let mut s = ship_at(100.0, 0.0);
+    s.orientation = DQuat::from_rotation_x(std::f64::consts::FRAC_PI_2);
+    let (end, _) = run(s, gas(), &m, 0.0, 3.0);
+    assert!(end.position.y > 130.0, "climbed to {}", end.position.y);
+}
+
+#[test]
+fn gas_and_brake_burn_fuel_and_coasting_does_not() {
+    let m = map(0.0, None);
+    let (coast, _) = run(ship_at(300.0, 20.0), Controls::NEUTRAL, &m, 0.0, 5.0);
+    assert_eq!(coast.fuel, Tuning::default().fuel_capacity);
+    let (burn, _) = run(ship_at(300.0, 20.0), gas(), &m, 0.0, 5.0);
+    assert!(burn.fuel < coast.fuel);
+}
+
+#[test]
+fn empty_tank_means_no_thrust() {
+    let m = map(0.0, None);
+    let mut s = ship_at(300.0, 10.0);
+    s.fuel = 0.0;
+    let (end, _) = run(s, gas(), &m, 0.0, 3.0);
+    assert!((end.velocity().length() - 10.0).abs() < 1e-6);
+}
+
+#[test]
+fn brake_stops_then_reverses_up_to_the_limit() {
+    let m = map(0.0, None);
+    let brake = Controls { brake: true, ..Controls::NEUTRAL };
+    let (end, _) = run(ship_at(300.0, 30.0), brake, &m, 0.0, 10.0);
+    let t = Tuning::default();
+    assert!((end.forward_speed() + t.max_reverse).abs() < 1e-6);
+}
+
+#[test]
+fn speed_is_capped() {
+    let m = map(0.0, None);
+    let (end, _) = run(ship_at(300.0, 0.0), gas(), &m, 0.0, 20.0);
+    assert!(end.velocity().length() <= Tuning::default().max_speed + 1e-9);
+}
+
+#[test]
+fn turning_the_nose_turns_the_motion() {
+    let m = map(0.0, None);
+    let pull = Controls { pitch: 1.0, ..Controls::NEUTRAL };
+    let (end, _) = run(ship_at(300.0, 40.0), pull, &m, 0.0, 0.5);
+    let dir = end.velocity().normalize();
+    assert!(dir.dot(end.forward()) > 0.999);
+    assert!(end.velocity().y > 10.0);
+}
+
+#[test]
+fn drift_keeps_trajectory_while_the_nose_turns() {
+    let m = map(0.0, None);
+    let drift_pull = Controls { gas: true, brake: true, pitch: 1.0, ..Controls::NEUTRAL };
+    let start = ship_at(300.0, 40.0);
+    let (end, _) = run(start, drift_pull, &m, 0.0, 0.5);
+    assert!(end.drift.active);
+    assert!((end.velocity() - start.velocity()).length() < 1e-9);
+    assert!(end.forward().dot(start.forward()) < 0.9);
+    assert_eq!(end.fuel, start.fuel, "drifting burns no fuel");
+
+    // Release: velocity blends back to the nose and a cooldown starts.
+    let (after, _) = run(end, Controls::NEUTRAL, &m, 0.0, 0.6);
+    assert!(!after.drift.active);
+    assert!(after.velocity().normalize().dot(after.forward()) > 0.999);
+    assert!((after.velocity().length() - 40.0).abs() < 1e-6, "speed is kept");
+    assert!(after.drift.cooldown > 0.0);
+
+    // During cooldown both pedals do not drift.
+    let (again, _) = run(after, drift_pull, &m, 0.0, 0.1);
+    assert!(!again.drift.active);
+}
+
+#[test]
+fn hard_ground_impact_damages_and_bounces() {
+    let m = map(0.0, None);
+    let mut s = ship_at(20.0, 0.0);
+    s.set_velocity(DVec3::new(0.0, -40.0, 0.0));
+    let (end, impacts) = run(s, Controls::NEUTRAL, &m, 0.0, 0.5);
+    assert_eq!(impacts.len(), 1);
+    let expected = impact_damage(40.0, &Tuning::default());
+    assert!((impacts[0].damage - expected).abs() < 1e-9);
+    assert!(end.velocity().y > 0.0, "bounced");
+    assert!((end.health - (1.0 - expected)).abs() < 1e-9);
+}
+
+#[test]
+fn gentle_touchdown_does_no_damage() {
+    let m = map(1.0, None);
+    let s = ship_at(4.0, 0.0);
+    let (end, _) = run(s, Controls::NEUTRAL, &m, 0.0, 3.0);
+    assert_eq!(end.health, 1.0);
+    assert!((end.position.y - Tuning::default().hull_radius).abs() < 0.1);
+}
+
+#[test]
+fn walls_reflect_the_ship() {
+    let m = map(0.0, None);
+    let mut s = ship_at(300.0, 0.0);
+    s.position.x = 990.0;
+    s.set_velocity(DVec3::new(60.0, 0.0, 0.0));
+    let (end, impacts) = run(s, Controls::NEUTRAL, &m, 0.0, 1.0);
+    assert_eq!(impacts.len(), 1);
+    assert!(end.velocity().x < 0.0);
+    assert!(end.position.x < 1000.0);
+}
+
+#[test]
+fn ceiling_is_a_wall() {
+    let m = map(0.0, None);
+    let mut s = ship_at(590.0, 0.0);
+    s.set_velocity(DVec3::new(0.0, 30.0, 0.0));
+    let (end, impacts) = run(s, Controls::NEUTRAL, &m, 0.0, 1.0);
+    assert_eq!(impacts.len(), 1);
+    assert!(end.velocity().y < 0.0);
+}
+
+#[test]
+fn crashing_hard_enough_destroys_the_ship() {
+    let m = map(0.0, None);
+    let mut s = ship_at(20.0, 0.0);
+    s.set_velocity(DVec3::new(0.0, -110.0, 0.0));
+    let (end, _) = run(s, Controls::NEUTRAL, &m, 0.0, 0.5);
+    assert!(end.destroyed);
+    assert_eq!(end.health, 0.0);
+}
+
+#[test]
+fn water_entry_is_gentler_than_ground_and_acid_hurts() {
+    let water = Water { height: 50.0, acidity: 1.0, transparency: 0.5 };
+    let m = map(0.0, Some(water));
+    let mut s = ship_at(60.0, 0.0);
+    s.set_velocity(DVec3::new(0.0, -40.0, 0.0));
+    let (end, impacts) = run(s, Controls::NEUTRAL, &m, 0.0, 0.5);
+    assert_eq!(impacts.len(), 1);
+    assert!(impacts[0].water);
+    let t = Tuning::default();
+    assert!(impacts[0].damage < impact_damage(40.0, &t) * 0.5);
+    assert!(end.underwater);
+    assert!(end.velocity().length() < 40.0, "water drag");
+    // Acid keeps eating health while submerged.
+    let (later, _) = run(end, Controls::NEUTRAL, &m, 0.0, 1.0);
+    assert!(later.health < end.health - 0.05);
+}
+
+#[test]
+fn jitter_kicks_in_near_top_speed_only() {
+    let m = map(0.0, None);
+    let slow = ship_at(300.0, 50.0);
+    let (slow_end, _) = run(slow, Controls::NEUTRAL, &m, 0.0, 2.0);
+    assert!(slow_end.forward().dot(slow.forward()) > 0.99999);
+
+    let fast = ship_at(300.0, 110.0);
+    let (fast_end, _) = run(fast, Controls::NEUTRAL, &m, 0.0, 2.0);
+    assert!(fast_end.forward().dot(fast.forward()) < 0.99999);
+}
