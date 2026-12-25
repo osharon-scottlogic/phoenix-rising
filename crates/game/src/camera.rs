@@ -9,14 +9,22 @@ use crate::net::Net;
 use crate::origin::WorldPos;
 
 #[derive(Component)]
-pub struct ChaseCamera {
-    smoothed_up: Vec3,
-}
+pub struct ChaseCamera;
 
 /// Distances in metres, first guesses.
 const BEHIND: f64 = 24.0;
 const ABOVE: f64 = 7.0;
 const LOOK_AHEAD: f64 = 30.0;
+
+/// Camera position in the ship's own frame (the ship faces -Z).
+const CAMERA_OFFSET: DVec3 = DVec3::new(0.0, ABOVE, BEHIND);
+
+/// Camera rotation in the ship's own frame: looking from `CAMERA_OFFSET` at a
+/// point `LOOK_AHEAD` in front of the ship, with the ship's up as up.
+fn camera_tilt() -> Quat {
+    let look = DVec3::new(0.0, 0.0, -LOOK_AHEAD) - CAMERA_OFFSET;
+    Transform::IDENTITY.looking_to(look.as_vec3(), Vec3::Y).rotation
+}
 
 pub struct CameraPlugin;
 
@@ -38,7 +46,7 @@ fn spawn_camera(mut commands: Commands, net: Res<Net>) {
             far: 6000.0,
             ..default()
         }),
-        ChaseCamera { smoothed_up: Vec3::Y },
+        ChaseCamera,
         WorldPos(spawn),
         Transform::default(),
         sky_fog(),
@@ -59,32 +67,23 @@ fn follow(
     net: Res<Net>,
     time: Res<Time>,
     ship: Query<(&WorldPos, &Transform), (With<LocalShip>, Without<ChaseCamera>)>,
-    mut cam: Query<(&mut ChaseCamera, &mut WorldPos, &mut Transform, &mut DistanceFog)>,
+    mut cam: Query<(&mut WorldPos, &mut Transform, &mut DistanceFog), With<ChaseCamera>>,
 ) {
-    let Ok((mut chase, mut pos, mut transform, mut fog)) = cam.single_mut() else { return };
+    let Ok((mut pos, mut transform, mut fog)) = cam.single_mut() else { return };
     let Ok((ship_pos, ship_t)) = ship.single() else { return };
-    let ship_pos = ship_pos.0;
     let rot = ship_t.rotation.as_dquat();
-    let fwd = rot * DVec3::NEG_Z;
-    // Keep the camera above the horizon-ish: blend ship up with world up.
-    let dt = time.delta_secs();
-    let target_up = (rot * DVec3::Y).as_vec3().lerp(Vec3::Y, 0.6).normalize();
-    chase.smoothed_up = chase.smoothed_up.lerp(target_up, (dt * 4.0).min(1.0)).normalize();
-    let up = chase.smoothed_up.as_dvec3();
 
-    let desired = ship_pos - fwd * BEHIND + up * ABOVE;
-    let k = 1.0 - (-8.0 * dt as f64).exp();
-    pos.0 = pos.0.lerp(desired, k);
+    // Rigidly attached to the ship: the same offset and angle from the tail
+    // whatever the ship does, so the ship never moves on screen.
+    pos.0 = ship_pos.0 + rot * CAMERA_OFFSET;
 
     // Small shake after impacts.
     let shake = (net.last_impact * 4.0).min(1.0);
     let t = time.elapsed_secs();
     let jitter = Vec3::new((t * 53.0).sin(), (t * 71.0).cos(), 0.0) * shake * 0.4;
 
-    let look_at = (ship_pos + fwd * LOOK_AHEAD - pos.0).as_vec3();
-    transform.rotation = Transform::IDENTITY
-        .looking_to(look_at.normalize_or(Vec3::NEG_Z), chase.smoothed_up)
-        .rotation
+    transform.rotation = ship_t.rotation
+        * camera_tilt()
         * Quat::from_euler(EulerRot::XYZ, jitter.x * 0.02, jitter.y * 0.02, 0.0);
 
     // Underwater: murky fog, thinner with more transparent water.
