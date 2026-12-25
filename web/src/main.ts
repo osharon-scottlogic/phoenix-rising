@@ -4,8 +4,15 @@
 import init, { on_event, protocol_version, send_command, start } from "./wasm/phoenix_web.js";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 
+interface ScenarioInfo {
+  id: string;
+  name: string;
+  description: string;
+}
+
 type GameEvent =
   | { type: "state"; state: "loading" | "menu" | "flying" | "paused" }
+  | { type: "scenarios"; scenarios: ScenarioInfo[]; loaded: string }
   | { type: "loading_progress"; fraction: number }
   | { type: "target_reached"; seconds: number }
   | { type: "destroyed" }
@@ -13,7 +20,7 @@ type GameEvent =
   | { type: "error"; message: string };
 
 type Command =
-  | { type: "start_flight" }
+  | { type: "start_flight"; scenario?: string }
   | { type: "pause" }
   | { type: "resume" }
   | { type: "restart" }
@@ -70,8 +77,11 @@ function handle(e: GameEvent): void {
         focusGame();
       } else show("loading");
       break;
+    case "scenarios":
+      showScenarios(e.scenarios, e.loaded);
+      break;
     case "loading_progress":
-      $("#loading-text").textContent = `Generating terrain… ${Math.round(e.fraction * 100)}%`;
+      $("#loading-text").textContent = `Building the world… ${Math.round(e.fraction * 100)}%`;
       $("#loading-bar").style.width = `${e.fraction * 100}%`;
       break;
     case "target_reached":
@@ -81,7 +91,7 @@ function handle(e: GameEvent): void {
       break;
     case "destroyed":
       $("#outcome-title").textContent = "Ship destroyed";
-      $("#outcome-text").textContent = "Mind the ground, the walls and the acid lake.";
+      $("#outcome-text").textContent = "Too many hard knocks. Ease off near the ground, the walls and the acid.";
       show("outcome");
       break;
     case "input_captured":
@@ -94,8 +104,35 @@ function handle(e: GameEvent): void {
   refreshChrome();
 }
 
+// The menu's scenario list, one radio button per scenario Rust offers.
+function showScenarios(list: ScenarioInfo[], loaded: string): void {
+  const box = $("#scenarios");
+  box.querySelectorAll(".scenario").forEach((el) => el.remove());
+  for (const s of list) {
+    const label = document.createElement("label");
+    label.className = "scenario";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "scenario";
+    input.value = s.id;
+    input.checked = s.id === loaded;
+    const text = document.createElement("div");
+    const name = document.createElement("strong");
+    name.textContent = s.name;
+    const description = document.createElement("span");
+    description.textContent = s.description;
+    text.append(name, description);
+    label.append(input, text);
+    box.append(label);
+  }
+}
+
+function selectedScenario(): string | undefined {
+  return document.querySelector<HTMLInputElement>('input[name="scenario"]:checked')?.value;
+}
+
 function wireUi(settings: Settings): void {
-  $("#start").addEventListener("click", () => send({ type: "start_flight" }));
+  $("#start").addEventListener("click", () => send({ type: "start_flight", scenario: selectedScenario() }));
   $("#resume").addEventListener("click", () => send({ type: "resume" }));
   $("#pause-button").addEventListener("click", () => send({ type: "pause" }));
   document.querySelectorAll(".restart").forEach((b) =>

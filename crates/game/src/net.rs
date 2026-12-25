@@ -14,9 +14,9 @@ use phoenix_protocol::{
 };
 use phoenix_sim::{ClientId, Server};
 
-use crate::bridge::{Bridge, ShellEvent};
+use crate::bridge::{Bridge, ScenarioInfo, ShellEvent};
 use crate::input::LocalControls;
-use crate::state::{AppState, RestartFlight};
+use crate::state::{AppState, LoadScenario, RestartFlight};
 
 /// A connection to a server, whatever carries it.
 pub trait Link: Send + Sync + 'static {
@@ -73,6 +73,8 @@ impl ShipTrack {
 pub struct Net {
     pub link: Box<dyn Link>,
     pub seat: Option<SeatRef>,
+    /// Which bundled scenario the in-process server runs.
+    pub scenario_id: String,
     pub scenario: ScenarioDef,
     pub target: DVec3,
     pub tracks: HashMap<ShipId, ShipTrack>,
@@ -95,6 +97,25 @@ pub struct Hit {
 }
 
 impl Net {
+    /// A single-player link to a fresh in-process server running a bundled
+    /// scenario. Not joined yet: that happens on the first restart.
+    pub fn local(id: &str) -> Option<Net> {
+        let scenario = phoenix_sim::scenario(id)?;
+        let target = phoenix_sim::World::new(scenario.clone()).target;
+        Some(Net {
+            link: Box::new(LocalLink::new(scenario.clone())),
+            seat: None,
+            scenario_id: id.to_string(),
+            scenario,
+            target,
+            tracks: HashMap::new(),
+            input_tick: 0,
+            finished: None,
+            last_impact: 0.0,
+            hits: Vec::new(),
+        })
+    }
+
     pub fn local_ship(&self) -> Option<&ShipTrack> {
         self.seat.and_then(|s| self.tracks.get(&s.ship))
     }
@@ -104,24 +125,40 @@ pub struct NetPlugin;
 
 impl Plugin for NetPlugin {
     fn build(&self, app: &mut App) {
-        let scenario = phoenix_sim::first_flight();
-        let target = phoenix_sim::World::new(scenario.clone()).target;
-        app.insert_resource(Net {
-            link: Box::new(LocalLink::new(scenario.clone())),
-            seat: None,
-            scenario,
-            target,
-            tracks: HashMap::new(),
-            input_tick: 0,
-            finished: None,
-            last_impact: 0.0,
-            hits: Vec::new(),
+        let (first, _) = phoenix_sim::SCENARIOS[0];
+        app.insert_resource(Net::local(first).expect("bundled scenario"))
+            .add_systems(Startup, announce_scenarios)
+            .add_systems(Update, load_scenario.in_set(SwapScenario))
+            .add_systems(Update, restart.run_if(on_message::<RestartFlight>))
+            .add_systems(
+                FixedUpdate,
+                (send_controls, tick_link, receive).chain().run_if(in_state(AppState::Flying)),
+            );
+    }
+}
+
+/// Systems that swap the scenario; anything rebuilding for the new one runs
+/// after them.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SwapScenario;
+
+fn announce_scenarios(bridge: Res<Bridge>, net: Res<Net>) {
+    let scenarios = phoenix_sim::SCENARIOS
+        .iter()
+        .filter_map(|(id, _)| {
+            let s = phoenix_sim::scenario(id)?;
+            Some(ScenarioInfo { id: id.to_string(), name: s.name, description: s.description })
         })
-        .add_systems(Update, restart.run_if(on_message::<RestartFlight>))
-        .add_systems(
-            FixedUpdate,
-            (send_controls, tick_link, receive).chain().run_if(in_state(AppState::Flying)),
-        );
+        .collect();
+    bridge.emit(ShellEvent::Scenarios { scenarios, loaded: net.scenario_id.clone() });
+}
+
+/// Replace the in-process server with one running the requested scenario.
+fn load_scenario(mut net: ResMut<Net>, mut load: MessageReader<LoadScenario>) {
+    for msg in load.read() {
+        if let Some(fresh) = Net::local(&msg.id) {
+            *net = fresh;
+        }
     }
 }
 

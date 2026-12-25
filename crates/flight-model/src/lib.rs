@@ -26,6 +26,9 @@
 use glam::{DQuat, DVec3};
 pub use phoenix_protocol::{Controls, MapDef};
 
+pub mod maze;
+pub use maze::MazeGeometry;
+
 /// Standard gravity at map gravity 1.0, in m/s².
 pub const G: f64 = 9.81;
 
@@ -343,7 +346,8 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         s.underwater = false;
     }
 
-    // 10. Collisions with the ground, the side walls and the ceiling.
+    // 10. Collisions with the ground, the maze rock, the side walls and the
+    //     ceiling.
     let r = t.hull_radius;
     let ground_h = env.ground.height(s.position.x, s.position.z);
     if s.position.y - r < ground_h {
@@ -354,6 +358,16 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         let tangential = v - n * v.dot(n);
         v -= tangential * (1.0 - (-t.ground_friction * dt).exp());
         apply_contact(&mut s, v, bounced);
+    }
+    if let Some(maze) = MazeGeometry::of(map) {
+        // A few passes settle the ship into a corner, one surface at a time.
+        for _ in 0..4 {
+            let Some((n, depth)) = maze.sphere_contact(s.position, r) else { break };
+            s.position += n * depth;
+            let mut v = s.velocity();
+            let bounced = collide(&mut v, &mut s.health, n, t, &mut report);
+            apply_contact(&mut s, v, bounced);
+        }
     }
     let half_x = map.size[0] / 2.0;
     let half_z = map.size[2] / 2.0;

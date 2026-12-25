@@ -22,9 +22,22 @@ pub use phoenix_terrain_gen as terrain_gen;
 pub const TICK_HZ: u32 = 120;
 pub const TICK_DT: f64 = 1.0 / TICK_HZ as f64;
 
-/// The first playable scenario: reach a target, single-player.
-pub const FIRST_FLIGHT_JSON: &str = include_str!("../../../assets/scenarios/first-flight.json");
+/// The scenarios bundled with the game, as `(id, JSON)` in menu order. The id
+/// is the file name in `assets/scenarios` without `.json`.
+pub const SCENARIOS: &[(&str, &str)] = &[
+    ("first-flight", include_str!("../../../assets/scenarios/first-flight.json")),
+    ("hollow-core", include_str!("../../../assets/scenarios/hollow-core.json")),
+];
 
+/// A bundled scenario by id.
+pub fn scenario(id: &str) -> Option<protocol::ScenarioDef> {
+    SCENARIOS
+        .iter()
+        .find(|(i, _)| *i == id)
+        .map(|(_, json)| protocol::ScenarioDef::from_json(json).expect("bundled scenario is valid"))
+}
+
+/// The first playable scenario: reach a target over open terrain.
 pub fn first_flight() -> protocol::ScenarioDef {
-    protocol::ScenarioDef::from_json(FIRST_FLIGHT_JSON).expect("bundled scenario is valid")
+    scenario("first-flight").expect("first-flight is bundled")
 }

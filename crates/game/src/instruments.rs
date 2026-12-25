@@ -85,11 +85,11 @@ fn update_hud(
     net: Res<Net>,
     mut readout: Query<&mut Text, (With<HudReadout>, Without<HudTarget>)>,
     mut target: Query<&mut Text, (With<HudTarget>, Without<HudReadout>)>,
-    mut terrain: Local<Option<Terrain>>,
 ) {
     let Some(track) = net.local_ship() else { return };
     let s = &track.curr;
-    let terrain = terrain.get_or_insert_with(|| Terrain::new(net.scenario.map.terrain));
+    // Cheap to make, and always the loaded scenario's.
+    let terrain = Terrain::new(net.scenario.map.terrain);
     let pos = DVec3::from_array(s.position);
     let vel = DVec3::from_array(s.velocity);
     let rot = DQuat::from_array(s.rotation);
@@ -119,14 +119,16 @@ fn update_hud(
     if s.fuel <= 0.0 {
         lines.push("TANK EMPTY".into());
     }
-    // The ceiling and walls are hard; warn before the pilot meets them.
+    // The ceiling and walls are hard; warn before the pilot meets them. In a
+    // maze they are all around, all the time, so the warning would be noise.
     let size = net.scenario.map.size;
+    let open_sky = net.scenario.map.maze.is_none();
     let to_ceiling = size[1] - pos.y;
     let to_wall = (size[0] / 2.0 - pos.x.abs()).min(size[2] / 2.0 - pos.z.abs());
-    if to_ceiling < 80.0 {
+    if open_sky && to_ceiling < 80.0 {
         lines.push(format!("CEILING {to_ceiling:.0} m"));
     }
-    if to_wall < 150.0 {
+    if open_sky && to_wall < 150.0 {
         lines.push(format!("WALL {to_wall:.0} m"));
     }
     if let Ok(mut t) = readout.single_mut() {

@@ -29,24 +29,57 @@ impl Default for Settings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
-    StartFlight,
+    /// Fly the scenario with this id (see [`ShellEvent::Scenarios`]), or the
+    /// one already loaded when `scenario` is left out.
+    StartFlight {
+        #[serde(default)]
+        scenario: Option<String>,
+    },
     Pause,
     Resume,
     Restart,
     QuitToMenu,
-    JoinServer { url: String },
-    UpdateSettings { settings: Settings },
+    JoinServer {
+        url: String,
+    },
+    UpdateSettings {
+        settings: Settings,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ShellEvent {
-    State { state: String },
-    LoadingProgress { fraction: f32 },
-    TargetReached { seconds: f64 },
+    State {
+        state: String,
+    },
+    /// The scenarios on offer, in menu order, and the one loaded now. Sent
+    /// once at startup.
+    Scenarios {
+        scenarios: Vec<ScenarioInfo>,
+        loaded: String,
+    },
+    LoadingProgress {
+        fraction: f32,
+    },
+    TargetReached {
+        seconds: f64,
+    },
     Destroyed,
-    InputCaptured { captured: bool },
-    Error { message: String },
+    InputCaptured {
+        captured: bool,
+    },
+    Error {
+        message: String,
+    },
+}
+
+/// One entry in the menu's scenario list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ScenarioInfo {
+    pub id: String,
+    pub name: String,
+    pub description: String,
 }
 
 /// Shared queues. The game drains `commands` and fills `events`.

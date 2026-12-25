@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use glam::{DQuat, DVec3};
-use phoenix_flight_model::{self as fm, Env, Ground, ShipState, Tuning};
+use phoenix_flight_model::{self as fm, Env, Ground, MazeGeometry, ShipState, Tuning};
 use phoenix_protocol::{
     Controls, GameEvent, Goal, Outcome, PlayerId, ScenarioDef, SeatKind, SeatRef, ShipId,
     ShipSnapshot,
@@ -147,8 +147,15 @@ impl World {
         // Spread extra ships along the line perpendicular to the heading.
         let slot = (id as f64 - 1.0) * 25.0;
         let side = DQuat::from_rotation_y(-heading) * DVec3::X;
-        let x = sx + side.x * slot;
-        let z = sz + side.z * slot;
+        let (mut x, mut z) = (sx + side.x * slot, sz + side.z * slot);
+        // In a maze, a ship that would start inside the rock starts at the
+        // spawn point itself instead.
+        if let Some(maze) = MazeGeometry::of(&self.scenario.map) {
+            let y = self.terrain.height_at(x, z).max(self.water_height()) + above;
+            if maze.sphere_contact(DVec3::new(x, y, z), self.tuning.hull_radius).is_some() {
+                (x, z) = (sx, sz);
+            }
+        }
         // Clear the highest ground nearby, so nobody spawns facing a ridge.
         let mut ground = self.terrain.height_at(x, z);
         for ring in 1..=4 {

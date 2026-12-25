@@ -12,6 +12,7 @@ pub mod bridge;
 pub mod camera;
 pub mod input;
 pub mod instruments;
+pub mod maze;
 pub mod net;
 pub mod origin;
 pub mod ship_model;
