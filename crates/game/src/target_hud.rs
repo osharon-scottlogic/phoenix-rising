@@ -19,7 +19,7 @@ const RED: Color = Color::srgb(1.0, 0.15, 0.1);
 const MIN_BOX: f32 = 28.0;
 /// How far the edge arrow sits from the screen edge.
 const EDGE_MARGIN: f32 = 36.0;
-const ARROW: f32 = 22.0;
+const ARROW: f32 = 26.0;
 const LABEL_W: f32 = 90.0;
 const LABEL_H: f32 = 22.0;
 const BAR_H: f32 = 6.0;
@@ -83,6 +83,8 @@ fn label_text() -> impl Bundle {
         TextFont::from_font_size(16.0),
         TextColor(RED),
         TextLayout::justify(Justify::Center),
+        // Keeps red text readable over bright terrain and sky.
+        TextShadow { offset: Vec2::splat(1.5), color: Color::srgba(0.0, 0.0, 0.0, 0.8) },
     )
 }
 
@@ -149,7 +151,7 @@ fn spawn(mut commands: Commands) {
                 Node {
                     width: px(ARROW),
                     height: px(ARROW),
-                    border: UiRect { top: px(4), right: px(4), ..default() },
+                    border: UiRect { top: px(5), right: px(5), ..default() },
                     ..hidden_abs()
                 },
                 BorderColor::all(RED),
