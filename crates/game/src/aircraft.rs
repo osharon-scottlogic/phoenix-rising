@@ -6,6 +6,7 @@ use phoenix_protocol::ShipId;
 
 use crate::net::Net;
 use crate::origin::{WorldOrigin, WorldPos};
+use crate::ship_model::dragonfly;
 
 #[derive(Component)]
 pub struct ShipVisual(pub ShipId);
@@ -19,12 +20,10 @@ struct Exhaust;
 
 #[derive(Resource)]
 struct ShipAssets {
-    hull: Handle<Mesh>,
-    wing: Handle<Mesh>,
-    fin: Handle<Mesh>,
+    /// One mesh and material per slot of the ship model.
+    parts: Vec<(Handle<Mesh>, Handle<StandardMaterial>)>,
+    exhausts: Vec<Vec3>,
     flame: Handle<Mesh>,
-    hull_mat: Handle<StandardMaterial>,
-    trim_mat: Handle<StandardMaterial>,
     flame_mat: Handle<StandardMaterial>,
 }
 
@@ -47,23 +46,41 @@ fn load_assets(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    let model = dragonfly();
+    let hull_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.72, 0.76, 0.82),
+        metallic: 0.3,
+        perceptual_roughness: 0.55,
+        ..default()
+    });
+    // The `paint` slot. Per-player tint comes later (SHIPS.md section 8).
+    let paint_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.71, 0.48, 1.0),
+        metallic: 0.2,
+        perceptual_roughness: 0.5,
+        ..default()
+    });
+    let cockpit_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.37, 0.9, 1.0),
+        emissive: LinearRgba::rgb(0.4, 2.4, 3.0),
+        perceptual_roughness: 0.15,
+        ..default()
+    });
+    let glow_mat = materials.add(StandardMaterial {
+        base_color: Color::srgb(1.0, 0.63, 0.28),
+        emissive: LinearRgba::rgb(4.0, 1.6, 0.3),
+        unlit: true,
+        ..default()
+    });
     commands.insert_resource(ShipAssets {
-        hull: meshes.add(Capsule3d::new(0.9, 5.0)),
-        wing: meshes.add(Cuboid::new(9.0, 0.25, 2.2)),
-        fin: meshes.add(Cuboid::new(0.25, 1.8, 1.6)),
-        flame: meshes.add(Cone::new(0.6, 2.4)),
-        hull_mat: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.85, 0.32, 0.12),
-            metallic: 0.4,
-            perceptual_roughness: 0.4,
-            ..default()
-        }),
-        trim_mat: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.95, 0.85, 0.5),
-            metallic: 0.6,
-            perceptual_roughness: 0.3,
-            ..default()
-        }),
+        parts: vec![
+            (meshes.add(model.hull), hull_mat),
+            (meshes.add(model.paint), paint_mat),
+            (meshes.add(model.cockpit), cockpit_mat),
+            (meshes.add(model.glow), glow_mat),
+        ],
+        exhausts: model.exhausts,
+        flame: meshes.add(Cone::new(0.16, 1.4)),
         flame_mat: materials.add(StandardMaterial {
             base_color: Color::srgb(1.0, 0.7, 0.2),
             emissive: LinearRgba::rgb(8.0, 3.0, 0.5),
@@ -100,31 +117,21 @@ fn sync_ships(
             ship.insert(LocalShip);
         }
         ship.with_children(|p| {
-            // The capsule is built along Y; lay it along the nose (-Z).
-            p.spawn((
-                Mesh3d(assets.hull.clone()),
-                MeshMaterial3d(assets.hull_mat.clone()),
-                Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-            ));
-            p.spawn((
-                Mesh3d(assets.wing.clone()),
-                MeshMaterial3d(assets.trim_mat.clone()),
-                Transform::from_xyz(0.0, -0.2, 0.8),
-            ));
-            p.spawn((
-                Mesh3d(assets.fin.clone()),
-                MeshMaterial3d(assets.trim_mat.clone()),
-                Transform::from_xyz(0.0, 1.0, 2.4),
-            ));
-            p.spawn((
-                Exhaust,
-                Mesh3d(assets.flame.clone()),
-                MeshMaterial3d(assets.flame_mat.clone()),
-                // Cone points +Y; aim it out of the tail (+Z).
-                Transform::from_xyz(0.0, 0.0, 4.4)
-                    .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-                Visibility::Hidden,
-            ));
+            for (mesh, material) in &assets.parts {
+                p.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone())));
+            }
+            for &at in &assets.exhausts {
+                p.spawn((
+                    Exhaust,
+                    Mesh3d(assets.flame.clone()),
+                    MeshMaterial3d(assets.flame_mat.clone()),
+                    // Cone points +Y; aim it out of the tail (+Z), its base
+                    // on the nozzle.
+                    Transform::from_translation(at + Vec3::Z * 0.7)
+                        .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+                    Visibility::Hidden,
+                ));
+            }
         });
     }
 }
