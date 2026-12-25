@@ -5,7 +5,8 @@
 //! whatever the sim queued for that client.
 //!
 //! Usage: `phoenix-server [bind-address]` (default `0.0.0.0:9001`, or the
-//! `PHOENIX_BIND` environment variable).
+//! `PHOENIX_BIND` environment variable). `PHOENIX_SCENARIO` picks a bundled
+//! scenario by id (default `first-flight`).
 
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -13,7 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use phoenix_protocol::{ClientMsg, ServerMsg, decode, encode};
-use phoenix_sim::{ClientId, Server, TICK_DT, first_flight};
+use phoenix_sim::{ClientId, SCENARIOS, Server, TICK_DT};
 use tungstenite::{Message, accept};
 
 /// Ticks between snapshots: 120 Hz / 4 = 30 snapshots per second (a first
@@ -34,8 +35,15 @@ fn main() {
     let listener = TcpListener::bind(&bind).unwrap_or_else(|e| panic!("cannot bind {bind}: {e}"));
     println!("phoenix-server listening on ws://{bind}");
 
+    let id = std::env::var("PHOENIX_SCENARIO").unwrap_or_else(|_| "first-flight".to_string());
+    let Some(scenario) = phoenix_sim::scenario(&id) else {
+        let ids: Vec<_> = SCENARIOS.iter().map(|(i, _)| *i).collect();
+        panic!("no scenario {id}; bundled: {}", ids.join(", "));
+    };
+    println!("scenario: {}", scenario.name);
+
     let (to_sim, from_conns) = mpsc::channel();
-    thread::spawn(move || run_sim(from_conns));
+    thread::spawn(move || run_sim(scenario, from_conns));
 
     for stream in listener.incoming() {
         match stream {
@@ -52,8 +60,8 @@ fn main() {
     }
 }
 
-fn run_sim(inbox: Receiver<ToSim>) {
-    let mut server = Server::new(first_flight(), SNAPSHOT_INTERVAL);
+fn run_sim(scenario: phoenix_protocol::ScenarioDef, inbox: Receiver<ToSim>) {
+    let mut server = Server::new(scenario, SNAPSHOT_INTERVAL);
     let mut outboxes: Vec<(ClientId, Sender<ServerMsg>)> = Vec::new();
     let tick = Duration::from_secs_f64(TICK_DT);
     let mut next = Instant::now();

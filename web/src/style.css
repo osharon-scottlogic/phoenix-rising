@@ -31,3 +31,10 @@ summary { cursor: pointer; }
 #pause-button { position: fixed; top: 1rem; right: 1rem; min-width: 0; padding: 0.4rem 0.8rem; }
 #hint { position: fixed; top: 40%; left: 50%; transform: translateX(-50%); background: #000a; padding: 0.6rem 1rem; border-radius: 0.4rem; pointer-events: none; }
 #toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); background: #5a1d1d; padding: 0.7rem 1.1rem; border-radius: 0.4rem; max-width: 80vw; }
+#scenarios { width: min(28rem, 90vw); border: 1px solid #ffffff33; border-radius: 0.4rem; padding: 0.4rem 0.6rem 0.6rem; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+#scenarios legend { padding: 0 0.3rem; opacity: 0.8; }
+.scenario { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.5rem 0.6rem; border-radius: 0.4rem; background: #ffffff0d; border: 1px solid transparent; cursor: pointer; }
+.scenario:has(input:checked) { border-color: var(--accent); background: #ff8a3d1f; }
+.scenario input { margin-top: 0.3rem; accent-color: var(--accent); }
+.scenario strong { display: block; }
+.scenario span { opacity: 0.8; font-size: 0.9rem; }

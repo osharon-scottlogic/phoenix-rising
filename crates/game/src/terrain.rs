@@ -1,19 +1,22 @@
 //! Terrain, water, walls, target and lighting.
 //!
 //! Chunks are generated a few per frame (time-sliced) while the app is in
-//! `Loading`, from the same `terrain-gen` the server collides against.
+//! `Loading`, from the same `terrain-gen` the server collides against. A map
+//! with a maze draws its tunnels instead (see [`crate::maze`]). Everything
+//! here belongs to the loaded scenario and is rebuilt when it changes.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::math::DVec3;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use phoenix_protocol::Goal;
+use phoenix_sim::flight_model::MazeGeometry;
 use phoenix_terrain_gen::{Chunk, Terrain};
 
 use crate::bridge::{Bridge, ShellEvent};
-use crate::net::Net;
+use crate::net::{Net, SwapScenario};
 use crate::origin::WorldPos;
-use crate::state::AppState;
+use crate::state::{AppState, LoadScenario, RestartFlight};
 
 /// Cells per chunk side. With 8 m cells a chunk is 256 m across.
 const CHUNK_CELLS: u32 = 32;
@@ -29,7 +32,13 @@ struct ChunkQueue {
     total: usize,
     material: Handle<StandardMaterial>,
     water_level: f64,
+    /// Start flying once built, instead of returning to the menu.
+    then_fly: bool,
 }
+
+/// Belongs to the loaded scenario: despawned when another one loads.
+#[derive(Component)]
+pub struct ScenarioEntity;
 
 #[derive(Component)]
 pub struct TerrainChunk;
@@ -45,7 +54,13 @@ pub struct TerrainPlugin;
 impl Plugin for TerrainPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_world)
-            .add_systems(Update, build_chunks.run_if(in_state(AppState::Loading)))
+            // Chained so a fresh chunk queue is in place before it is built.
+            .add_systems(
+                Update,
+                (rebuild_world, build_chunks.run_if(in_state(AppState::Loading)))
+                    .chain()
+                    .after(SwapScenario),
+            )
             .add_systems(Update, pulse_target);
     }
 }
@@ -56,15 +71,44 @@ fn setup_world(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    build_world(&mut commands, &net, &mut meshes, &mut materials, false);
+}
+
+/// Tear down the old scenario's world and build the new one's.
+fn rebuild_world(
+    mut commands: Commands,
+    mut load: MessageReader<LoadScenario>,
+    net: Res<Net>,
+    old: Query<Entity, With<ScenarioEntity>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(msg) = load.read().last() else { return };
+    for entity in &old {
+        commands.entity(entity).despawn();
+    }
+    build_world(&mut commands, &net, &mut meshes, &mut materials, msg.then_fly);
+}
+
+fn build_world(
+    commands: &mut Commands,
+    net: &Net,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    then_fly: bool,
+) {
     let map = &net.scenario.map;
     let terrain = Terrain::new(map.terrain);
     let chunk_size = map.terrain.cell_size * CHUNK_CELLS as f64;
     let reach_x = (map.size[0] / 2.0 / chunk_size).ceil() as i32 + OUTSIDE_RING;
     let reach_z = (map.size[2] / 2.0 / chunk_size).ceil() as i32 + OUTSIDE_RING;
     let mut pending: Vec<(i32, i32)> = Vec::new();
-    for cz in -reach_z..reach_z {
-        for cx in -reach_x..reach_x {
-            pending.push((cx, cz));
+    // Inside a maze the ground is never seen: the tunnels have floors.
+    if map.maze.is_none() {
+        for cz in -reach_z..reach_z {
+            for cx in -reach_x..reach_x {
+                pending.push((cx, cz));
+            }
         }
     }
     // Generate from the spawn outwards so the first view fills in first.
@@ -88,23 +132,30 @@ fn setup_world(
             ..default()
         }),
         water_level,
+        then_fly,
     });
 
-    // Sun and sky light.
-    commands.spawn((
-        DirectionalLight { illuminance: 12_000.0, shadow_maps_enabled: false, ..default() },
-        Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, 0.6, -0.9, 0.0)),
-    ));
-    commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.75, 0.85, 1.0),
-        brightness: 900.0,
-        ..default()
-    });
+    if let Some(maze) = MazeGeometry::of(map) {
+        crate::maze::spawn_maze(commands, &maze, meshes, materials);
+    } else {
+        // Sun and sky light.
+        commands.spawn((
+            ScenarioEntity,
+            DirectionalLight { illuminance: 12_000.0, shadow_maps_enabled: false, ..default() },
+            Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, 0.6, -0.9, 0.0)),
+        ));
+        commands.insert_resource(GlobalAmbientLight {
+            color: Color::srgb(0.75, 0.85, 1.0),
+            brightness: 900.0,
+            ..default()
+        });
+    }
 
     // Water: one big translucent sheet.
     if let Some(w) = map.water {
         let extent = (map.size[0].max(map.size[2]) + 2.0 * OUTSIDE_RING as f64 * chunk_size) as f32;
         commands.spawn((
+            ScenarioEntity,
             WaterSurface,
             Mesh3d(meshes.add(Plane3d::default().mesh().size(extent, extent))),
             MeshMaterial3d(materials.add(StandardMaterial {
@@ -150,9 +201,12 @@ fn setup_world(
         (DVec3::new(0.0, sy / 2.0, sz / 2.0), Vec2::new(sx as f32, sy as f32), Quat::IDENTITY),
         (DVec3::new(0.0, sy / 2.0, -sz / 2.0), Vec2::new(sx as f32, sy as f32), Quat::IDENTITY),
     ];
-    for (pos, size, rot) in walls {
+    // A maze's own rock walls sit on the map edge; no net is needed there.
+    let walls = if map.maze.is_some() { &walls[..0] } else { &walls[..] };
+    for &(pos, size, rot) in walls {
         commands
             .spawn((
+                ScenarioEntity,
                 Mesh3d(meshes.add(Rectangle::new(size.x, size.y))),
                 MeshMaterial3d(wall_mat.clone()),
                 WorldPos(pos),
@@ -176,20 +230,23 @@ fn setup_world(
         ..default()
     });
     let beacon_h = (map.size[1] - net.target.y).max(10.0) as f32;
-    commands
-        .spawn((
-            TargetMarker,
-            Mesh3d(meshes.add(Sphere::new(radius as f32))),
-            MeshMaterial3d(glow.clone()),
-            WorldPos(net.target),
-            Transform::default(),
-            Visibility::default(),
-        ))
-        .with_child((
+    let mut target = commands.spawn((
+        ScenarioEntity,
+        TargetMarker,
+        Mesh3d(meshes.add(Sphere::new(radius as f32))),
+        MeshMaterial3d(glow.clone()),
+        WorldPos(net.target),
+        Transform::default(),
+        Visibility::default(),
+    ));
+    if map.maze.is_none() {
+        // The beacon reaches to the sky; in a maze it would cut through rock.
+        target.with_child((
             Mesh3d(meshes.add(Cylinder::new(1.5, beacon_h))),
             MeshMaterial3d(glow),
             Transform::from_xyz(0.0, beacon_h / 2.0, 0.0),
         ));
+    }
 }
 
 fn build_chunks(
@@ -197,6 +254,7 @@ fn build_chunks(
     mut queue: ResMut<ChunkQueue>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut next: ResMut<NextState<AppState>>,
+    mut restart: MessageWriter<RestartFlight>,
     bridge: Res<Bridge>,
 ) {
     for _ in 0..CHUNKS_PER_FRAME {
@@ -204,6 +262,7 @@ fn build_chunks(
         let chunk = queue.terrain.chunk(cx, cz, CHUNK_CELLS);
         let mesh = chunk_mesh(&queue.terrain, &chunk, queue.water_level);
         commands.spawn((
+            ScenarioEntity,
             TerrainChunk,
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(queue.material.clone()),
@@ -212,9 +271,15 @@ fn build_chunks(
         ));
     }
     let done = queue.total - queue.pending.len();
-    bridge.emit(ShellEvent::LoadingProgress { fraction: done as f32 / queue.total as f32 });
+    let fraction = if queue.total == 0 { 1.0 } else { done as f32 / queue.total as f32 };
+    bridge.emit(ShellEvent::LoadingProgress { fraction });
     if queue.pending.is_empty() {
-        next.set(AppState::Menu);
+        if queue.then_fly {
+            restart.write(RestartFlight);
+            next.set(AppState::Flying);
+        } else {
+            next.set(AppState::Menu);
+        }
     }
 }
 

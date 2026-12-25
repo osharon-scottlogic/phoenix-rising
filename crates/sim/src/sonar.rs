@@ -10,7 +10,7 @@
 //! given, so the server and the client's instrument use the same rule.
 
 use glam::DVec3;
-use phoenix_flight_model::{Ground, Tuning};
+use phoenix_flight_model::{Ground, MazeGeometry, Tuning};
 use phoenix_protocol::MapDef;
 
 /// Sonar range as a multiple of the ship's length.
@@ -112,6 +112,8 @@ fn solid(map: &MapDef, ground: &dyn Ground, p: DVec3) -> Option<Surface> {
         Some(Surface::Ceiling)
     } else if p.y < ground.height(p.x, p.z) {
         Some(Surface::Ground)
+    } else if MazeGeometry::of(map).is_some_and(|m| m.is_rock(p)) {
+        Some(Surface::Wall)
     } else {
         None
     }
@@ -137,7 +139,9 @@ fn cast(
         // be skipped.
         let p = origin + dir * t;
         let clearance = p.y - ground.height(p.x, p.z);
-        t = (t + (clearance * 0.5).clamp(STEP, MAX_STEP)).min(range);
+        // Tunnel walls can be anywhere, so a maze is marched in short steps.
+        let max_step = if map.maze.is_some() { STEP * 2.0 } else { MAX_STEP };
+        t = (t + (clearance * 0.5).clamp(STEP, max_step)).min(range);
         let p = origin + dir * t;
         if let Some(h) = water {
             let y0 = origin.y + dir.y * prev;
@@ -202,6 +206,7 @@ mod tests {
             gravity: 1.0,
             water,
             terrain: TerrainParams { seed: 0, cell_size: 8.0, amplitude: 0.0, feature_size: 100.0 },
+            maze: None,
         }
     }
 

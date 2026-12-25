@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::bridge::{Bridge, Command, Settings, ShellEvent};
+use crate::net::Net;
 
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AppState {
@@ -30,12 +31,22 @@ impl AppState {
 #[derive(Message, Debug, Clone, Copy)]
 pub struct RestartFlight;
 
+/// Fired to swap in another scenario: a fresh in-process server, and the
+/// world rebuilt while the app shows `Loading`. With `then_fly`, the flight
+/// starts as soon as the world is built; otherwise the menu comes back.
+#[derive(Message, Debug, Clone)]
+pub struct LoadScenario {
+    pub id: String,
+    pub then_fly: bool,
+}
+
 pub struct StatePlugin;
 
 impl Plugin for StatePlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<AppState>()
             .add_message::<RestartFlight>()
+            .add_message::<LoadScenario>()
             .add_systems(PreUpdate, handle_commands)
             .add_systems(Update, (report_state, pause_key));
     }
@@ -47,14 +58,26 @@ fn handle_commands(
     mut next: ResMut<NextState<AppState>>,
     mut settings: ResMut<Settings>,
     mut restart: MessageWriter<RestartFlight>,
+    mut load: MessageWriter<LoadScenario>,
+    net: Res<Net>,
 ) {
     for command in bridge.take_commands() {
         let now = *state.get();
         match command {
-            Command::StartFlight if now == AppState::Menu => {
-                restart.write(RestartFlight);
-                next.set(AppState::Flying);
-            }
+            Command::StartFlight { scenario } if now == AppState::Menu => match scenario {
+                Some(id) if id != net.scenario_id => {
+                    if phoenix_sim::scenario(&id).is_some() {
+                        load.write(LoadScenario { id, then_fly: true });
+                        next.set(AppState::Loading);
+                    } else {
+                        bridge.emit(ShellEvent::Error { message: format!("No scenario {id}.") });
+                    }
+                }
+                _ => {
+                    restart.write(RestartFlight);
+                    next.set(AppState::Flying);
+                }
+            },
             Command::Pause if now == AppState::Flying => next.set(AppState::Paused),
             Command::Resume if now == AppState::Paused => next.set(AppState::Flying),
             Command::Restart if matches!(now, AppState::Flying | AppState::Paused) => {
