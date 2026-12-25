@@ -8,10 +8,11 @@
 
 pub mod bot;
 mod server;
+pub mod sonar;
 mod world;
 
 pub use server::{ClientId, Server};
-pub use world::{Ship, World};
+pub use world::{Ship, TerrainGround, World};
 
 pub use phoenix_flight_model as flight_model;
 pub use phoenix_protocol as protocol;

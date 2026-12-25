@@ -56,3 +56,15 @@ fn flying_into_the_target_wins_and_restart_resets() {
     assert!(!ship.finished);
     assert!(ship.state.position.distance(target) > 1000.0, "back at the spawn");
 }
+
+#[test]
+fn ships_side_by_side_see_each_other_on_sonar() {
+    let (mut server, _) = joined();
+    let c2 = server.connect();
+    server.handle(c2, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "q".into() });
+    let w = &server.world;
+    // The second ship spawns 25 m to the side, well inside 120 m.
+    let scan = w.sonar(1).expect("ship 1 exists");
+    assert_eq!(scan.contacts.iter().map(|c| c.id).collect::<Vec<_>>(), vec![2]);
+    assert!(w.sonar(99).is_none());
+}

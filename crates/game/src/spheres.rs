@@ -1,0 +1,487 @@
+//! The two instrument spheres in the bottom corners.
+//!
+//! - **Left, thrust sphere**: the engines' thrust as a vector with its x, y
+//!   and z parts, gravity for comparison, a small wireframe of the ship in
+//!   its current attitude, and a red glow on the side the ship was hit from.
+//! - **Right, sonar sphere**: the ship at the centre, with ground, wall,
+//!   ceiling and water echoes and other ships (and later projectiles) within
+//!   sonar range. What the sonar can sense is decided by `sim::sonar`.
+//!
+//! Both spheres share one frame: level with the horizon and turned with the
+//! ship's heading, so "into the screen" is where the ship is going and "up"
+//! is always up. Pitch and roll show on the little ship; a tick marks north.
+//!
+//! Each sphere is drawn with gizmos on its own render layer, seen by a small
+//! camera whose viewport sits in the corner over a round UI backdrop.
+
+use bevy::camera::Viewport;
+use bevy::camera::visibility::RenderLayers;
+use bevy::math::{DQuat, DVec3};
+use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
+use phoenix_sim::flight_model::{G, Tuning};
+use phoenix_sim::sonar::{self, ContactKind, SonarObject, SonarScan, Surface};
+use phoenix_sim::{TerrainGround, terrain_gen::Terrain};
+
+use crate::net::Net;
+use crate::state::AppState;
+
+/// Gizmos drawn only by the sphere cameras.
+#[derive(Default, Reflect, GizmoConfigGroup)]
+pub struct SphereGizmos;
+
+const LAYER: usize = 7;
+/// Where each sphere lives in instrument space, far from each other so each
+/// camera sees only its own.
+const THRUST_CENTRE: Vec3 = Vec3::new(-1000.0, -1000.0, 0.0);
+const SONAR_CENTRE: Vec3 = Vec3::new(1000.0, -1000.0, 0.0);
+/// Camera offset from a sphere's centre: behind, to the right and above, so
+/// forward (into the screen) still shows as a slanted line.
+const EYE: Vec3 = Vec3::new(1.7, 1.5, 2.5);
+/// Logical pixels between a sphere and the window edge.
+const MARGIN: f32 = 16.0;
+/// Seconds a hit glows for.
+const HIT_GLOW: f32 = 1.5;
+/// Seconds between sonar scans.
+const SCAN_INTERVAL: f32 = 1.0 / 15.0;
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Thrust,
+    Sonar,
+}
+
+#[derive(Component)]
+struct SphereCamera(Side);
+
+#[derive(Component)]
+struct SpheresUi;
+
+#[derive(Component)]
+struct Backdrop(Side);
+
+#[derive(Component)]
+struct Label(Side);
+
+#[derive(Resource, Default)]
+struct Sonar {
+    scan: SonarScan,
+    since: f32,
+}
+
+pub struct SpheresPlugin;
+
+impl Plugin for SpheresPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_gizmo_group::<SphereGizmos>()
+            .init_resource::<Sonar>()
+            .add_systems(Startup, setup)
+            .add_systems(
+                Update,
+                (layout, age_hits, scan_sonar, (draw_thrust, draw_sonar, update_labels)).chain(),
+            );
+    }
+}
+
+fn setup(mut commands: Commands, mut store: ResMut<GizmoConfigStore>) {
+    let (config, _) = store.config_mut::<SphereGizmos>();
+    config.render_layers = RenderLayers::layer(LAYER);
+    config.line.width = 2.0;
+
+    for (side, centre, order) in [(Side::Thrust, THRUST_CENTRE, 1), (Side::Sonar, SONAR_CENTRE, 2)]
+    {
+        commands.spawn((
+            SphereCamera(side),
+            Camera3d::default(),
+            Camera {
+                order,
+                is_active: false,
+                // Draw over the world, inside the round backdrop.
+                clear_color: ClearColorConfig::None,
+                ..default()
+            },
+            Projection::Perspective(PerspectiveProjection { fov: 40f32.to_radians(), ..default() }),
+            Transform::from_translation(centre + EYE).looking_at(centre, Vec3::Y),
+            RenderLayers::layer(LAYER),
+        ));
+    }
+
+    let font = TextFont::from_font_size(14.0);
+    commands
+        .spawn((
+            SpheresUi,
+            Node {
+                width: percent(100),
+                height: percent(100),
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            Visibility::Hidden,
+        ))
+        .with_children(|p| {
+            for side in [Side::Thrust, Side::Sonar] {
+                p.spawn((
+                    Backdrop(side),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: px(MARGIN),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(0.02, 0.05, 0.08, 0.55)),
+                ));
+                p.spawn((
+                    Label(side),
+                    Text::new(""),
+                    font.clone(),
+                    TextColor(Color::srgb(0.85, 1.0, 0.85)),
+                    Node { position_type: PositionType::Absolute, ..default() },
+                ));
+            }
+        });
+}
+
+/// Size the spheres to the window and place cameras and backdrops together.
+fn layout(
+    state: Res<State<AppState>>,
+    window: Query<&Window, With<PrimaryWindow>>,
+    mut cameras: Query<(&SphereCamera, &mut Camera)>,
+    mut ui: Query<&mut Visibility, With<SpheresUi>>,
+    mut backdrops: Query<(&Backdrop, &mut Node), Without<Label>>,
+    mut labels: Query<(&Label, &mut Node), Without<Backdrop>>,
+) {
+    let Ok(window) = window.single() else { return };
+    let flying = matches!(state.get(), AppState::Flying | AppState::Paused);
+    let (w, h) = (window.width(), window.height());
+    let size = (w.min(h) * 0.26).clamp(110.0, 230.0);
+    // Leave room for both spheres and the label above them.
+    let fits = w >= 2.0 * (size + MARGIN) + 40.0 && h >= size + 2.0 * MARGIN + 40.0;
+    let visible = flying && fits;
+
+    for mut v in &mut ui {
+        let want = if visible { Visibility::Inherited } else { Visibility::Hidden };
+        v.set_if_neq(want);
+    }
+    let sf = window.scale_factor();
+    let phys = UVec2::new(window.physical_width(), window.physical_height());
+    let side_px = (size * sf).round() as u32;
+    let margin_px = (MARGIN * sf).round() as u32;
+    for (cam, mut camera) in &mut cameras {
+        camera.is_active = visible;
+        if !visible || phys.x < side_px + margin_px || phys.y < side_px + margin_px {
+            camera.is_active = false;
+            continue;
+        }
+        let x = match cam.0 {
+            Side::Thrust => margin_px,
+            Side::Sonar => phys.x - margin_px - side_px,
+        };
+        let viewport = Viewport {
+            physical_position: UVec2::new(x, phys.y - margin_px - side_px),
+            physical_size: UVec2::splat(side_px),
+            ..default()
+        };
+        if camera.viewport.as_ref().map(|v| (v.physical_position, v.physical_size))
+            != Some((viewport.physical_position, viewport.physical_size))
+        {
+            camera.viewport = Some(viewport);
+        }
+    }
+    for (b, mut node) in &mut backdrops {
+        let (left, right) = match b.0 {
+            Side::Thrust => (px(MARGIN), Val::Auto),
+            Side::Sonar => (Val::Auto, px(MARGIN)),
+        };
+        if node.width != px(size) || node.left != left || node.right != right {
+            node.width = px(size);
+            node.height = px(size);
+            node.left = left;
+            node.right = right;
+        }
+    }
+    for (l, mut node) in &mut labels {
+        let (left, right) = match l.0 {
+            Side::Thrust => (px(MARGIN), Val::Auto),
+            Side::Sonar => (Val::Auto, px(MARGIN)),
+        };
+        let bottom = px(MARGIN + size + 4.0);
+        if node.bottom != bottom || node.left != left || node.right != right {
+            node.bottom = bottom;
+            node.left = left;
+            node.right = right;
+        }
+    }
+}
+
+fn age_hits(mut net: ResMut<Net>, time: Res<Time>) {
+    let dt = time.delta_secs();
+    if net.hits.is_empty() {
+        return;
+    }
+    for hit in &mut net.hits {
+        hit.age += dt;
+    }
+    net.hits.retain(|h| h.age < HIT_GLOW);
+}
+
+/// Run the sonar rule from `sim` a few times a second.
+fn scan_sonar(net: Res<Net>, time: Res<Time>, mut sonar: ResMut<Sonar>) {
+    sonar.since += time.delta_secs();
+    if sonar.since < SCAN_INTERVAL {
+        return;
+    }
+    sonar.since = 0.0;
+    let Some(me) = net.local_ship() else {
+        sonar.scan = SonarScan::default();
+        return;
+    };
+    let own_id = me.curr.id;
+    let terrain = Terrain::new(net.scenario.map.terrain);
+    let others =
+        net.tracks.values().filter(|t| t.curr.id != own_id && !t.curr.destroyed).map(|t| {
+            SonarObject {
+                kind: ContactKind::Ship,
+                id: t.curr.id,
+                position: DVec3::from_array(t.curr.position),
+            }
+        });
+    sonar.scan = sonar::scan(
+        &net.scenario.map,
+        &TerrainGround(&terrain),
+        DVec3::from_array(me.curr.position),
+        sonar::range(&Tuning::default()),
+        others,
+    );
+}
+
+/// The shared display frame: level, turned with the ship's heading.
+struct Frame {
+    /// World to display.
+    inv: DQuat,
+    ship: DQuat,
+    position: DVec3,
+}
+
+impl Frame {
+    fn of(net: &Net, alpha: f64) -> Option<Frame> {
+        let me = net.local_ship()?;
+        let ship = me.rotation(alpha);
+        let fwd = ship * DVec3::NEG_Z;
+        // Nose straight up or down: fall back on where the belly faces.
+        let flat = DVec3::new(fwd.x, 0.0, fwd.z);
+        let flat = if flat.length() > 0.2 {
+            flat
+        } else {
+            let up = ship * DVec3::Y;
+            -DVec3::new(up.x, 0.0, up.z) * fwd.y.signum()
+        };
+        let yaw = (-flat.x).atan2(-flat.z);
+        Some(Frame {
+            inv: DQuat::from_rotation_y(yaw).inverse(),
+            ship,
+            position: me.position(alpha),
+        })
+    }
+
+    fn dir(&self, world: DVec3) -> Vec3 {
+        (self.inv * world).as_vec3()
+    }
+}
+
+fn alpha(time: &Time<Fixed>) -> f64 {
+    time.overstep_fraction_f64().clamp(0.0, 1.0)
+}
+
+/// Rotation that turns a gizmo circle (in the XY plane) to face the camera.
+fn facing() -> Quat {
+    Quat::from_rotation_arc(Vec3::Z, EYE.normalize())
+}
+
+fn shell(g: &mut Gizmos<SphereGizmos>, c: Vec3, colour: Color) {
+    let dim = colour.with_alpha(0.25);
+    g.circle(Isometry3d::new(c, facing()), 1.0, colour).resolution(64);
+    // The horizon.
+    g.circle(Isometry3d::new(c, Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)), 1.0, dim)
+        .resolution(64);
+    // Vertical rings along and across the heading.
+    g.circle(Isometry3d::new(c, Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)), 1.0, dim)
+        .resolution(48);
+}
+
+fn north_tick(g: &mut Gizmos<SphereGizmos>, c: Vec3, frame: &Frame) {
+    let n = frame.dir(DVec3::NEG_Z);
+    let n = Vec3::new(n.x, 0.0, n.z).normalize_or_zero();
+    let white = Color::srgba(1.0, 1.0, 1.0, 0.8);
+    g.line(c + n * 0.9, c + n * 1.1, white);
+    // A little "N", in the plane facing the camera.
+    let right = facing() * Vec3::X * 0.07;
+    let up = facing() * Vec3::Y * 0.09;
+    let at = c + n * 1.22;
+    g.linestrip([at - right - up, at - right + up, at + right - up, at + right + up], white);
+}
+
+fn draw_thrust(net: Res<Net>, time: Res<Time<Fixed>>, mut g: Gizmos<SphereGizmos>) {
+    let Some(frame) = Frame::of(&net, alpha(&time)) else { return };
+    let Some(me) = net.local_ship() else { return };
+    let c = THRUST_CENTRE;
+    shell(&mut g, c, Color::srgb(0.6, 0.85, 1.0));
+    north_tick(&mut g, c, &frame);
+
+    // The ship, small, in its attitude relative to the frame.
+    let rot = (frame.inv * frame.ship).as_quat();
+    let s = 0.5;
+    let p = |v: Vec3| c + rot * (v * s);
+    let (nose, tail) = (Vec3::new(0.0, 0.0, -0.9), Vec3::new(0.0, 0.0, 0.55));
+    let (lw, rw) = (Vec3::new(-0.8, -0.05, 0.3), Vec3::new(0.8, -0.05, 0.3));
+    let fin = Vec3::new(0.0, 0.35, 0.55);
+    let hull = Color::srgb(1.0, 0.55, 0.25);
+    g.linestrip([p(nose), p(lw), p(tail), p(rw), p(nose)], hull);
+    g.line(p(nose), p(tail), hull);
+    g.linestrip([p(tail), p(fin), p(Vec3::new(0.0, 0.0, 0.2))], Color::srgb(1.0, 0.9, 0.5));
+
+    // Thrust and its parts, scaled so full thrust reaches the shell.
+    let tuning = Tuning::default();
+    let full = tuning.thrust.max(tuning.brake) as f32 / 0.95;
+    let t = frame.dir(DVec3::from_array(me.curr.thrust)) / full;
+    if t.length() > 1e-3 {
+        g.arrow(c, c + t, Color::WHITE).with_tip_length(0.12);
+        for (part, colour) in [
+            (Vec3::new(t.x, 0.0, 0.0), Color::srgb(1.0, 0.3, 0.3)),
+            (Vec3::new(0.0, t.y, 0.0), Color::srgb(0.3, 1.0, 0.4)),
+            (Vec3::new(0.0, 0.0, t.z), Color::srgb(0.35, 0.6, 1.0)),
+        ] {
+            if part.length() > 0.02 {
+                g.arrow(c, c + part, colour).with_tip_length(0.08);
+            }
+        }
+    }
+    // Gravity, for comparison with the upward part.
+    let gravity = (G * net.scenario.map.gravity) as f32 / full;
+    if gravity > 0.0 {
+        g.arrow(c, c - Vec3::Y * gravity, Color::srgba(0.7, 0.7, 0.7, 0.6)).with_tip_length(0.08);
+    }
+
+    // Hits glow red on the side they came from, fading out.
+    for hit in &net.hits {
+        let d = frame.dir(hit.from).normalize_or_zero();
+        if d == Vec3::ZERO {
+            continue;
+        }
+        let fade = 1.0 - hit.age / HIT_GLOW;
+        let strength = (0.45 + hit.damage as f32 * 6.0).min(1.0) * fade;
+        let rot = Quat::from_rotation_arc(Vec3::Z, d);
+        for i in 0..9 {
+            let angle = 0.04 + i as f32 * 0.06;
+            let a = strength * (1.0 - i as f32 * 0.1);
+            g.circle(
+                Isometry3d::new(c + d * angle.cos(), rot),
+                angle.sin(),
+                Color::srgba(1.0, 0.1, 0.05, a),
+            )
+            .resolution(32);
+        }
+    }
+}
+
+fn draw_sonar(
+    net: Res<Net>,
+    time: Res<Time<Fixed>>,
+    sonar: Res<Sonar>,
+    mut g: Gizmos<SphereGizmos>,
+) {
+    let alpha = alpha(&time);
+    let Some(frame) = Frame::of(&net, alpha) else { return };
+    let c = SONAR_CENTRE;
+    let range = sonar::range(&Tuning::default());
+    shell(&mut g, c, Color::srgb(0.5, 1.0, 0.7));
+    north_tick(&mut g, c, &frame);
+    // Range rings on the horizon plane at a third and two thirds.
+    let level = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    for r in [1.0 / 3.0, 2.0 / 3.0] {
+        g.circle(Isometry3d::new(c, level), r, Color::srgba(0.5, 1.0, 0.7, 0.15)).resolution(48);
+    }
+    // Our ship at the centre, nose and all.
+    let nose = frame.dir(frame.ship * DVec3::NEG_Z) * 0.12;
+    g.line(c - nose * 0.5, c + nose, Color::WHITE);
+
+    // Echoes are kept in world space, so they stay put as we fly between scans.
+    for echo in &sonar.scan.echoes {
+        let d = frame.dir(echo.position - frame.position) / range as f32;
+        if d.length() > 1.0 {
+            continue;
+        }
+        let colour = match echo.surface {
+            Surface::Ground => Color::srgba(0.4, 1.0, 0.45, 0.85),
+            Surface::Wall | Surface::Ceiling => Color::srgba(1.0, 0.75, 0.3, 0.9),
+            Surface::Water => Color::srgba(0.3, 0.6, 1.0, 0.7),
+        };
+        // Nearer echoes are drawn larger.
+        let k = 0.035 * (1.2 - d.length());
+        g.line(c + d - Vec3::X * k, c + d + Vec3::X * k, colour);
+        g.line(c + d - Vec3::Y * k, c + d + Vec3::Y * k, colour);
+    }
+
+    // Contacts: the latest positions of whatever the last scan could see.
+    for contact in &sonar.scan.contacts {
+        let position = match contact.kind {
+            ContactKind::Ship => match net.tracks.get(&contact.id) {
+                Some(t) => t.position(alpha),
+                None => continue,
+            },
+            ContactKind::Projectile => contact.position,
+        };
+        let d = frame.dir(position - frame.position) / range as f32;
+        if d.length() > 1.0 {
+            continue;
+        }
+        let (colour, size) = match contact.kind {
+            ContactKind::Ship => (Color::srgb(1.0, 0.45, 0.2), 0.07),
+            ContactKind::Projectile => (Color::srgb(1.0, 1.0, 0.3), 0.03),
+        };
+        g.circle(Isometry3d::new(c + d, facing()), size, colour).resolution(16);
+        // A stalk to the horizon plane makes height above/below readable.
+        let foot = Vec3::new(d.x, 0.0, d.z);
+        g.line(c + d, c + foot, colour.with_alpha(0.5));
+        g.circle(Isometry3d::new(c + foot, level), size * 0.5, colour.with_alpha(0.5))
+            .resolution(12);
+    }
+}
+
+fn update_labels(
+    net: Res<Net>,
+    time: Res<Time<Fixed>>,
+    sonar: Res<Sonar>,
+    mut labels: Query<(&Label, &mut Text)>,
+) {
+    let Some(frame) = Frame::of(&net, alpha(&time)) else { return };
+    let Some(me) = net.local_ship() else { return };
+    let t = frame.dir(DVec3::from_array(me.curr.thrust));
+    let range = sonar::range(&Tuning::default());
+    let ships = sonar.scan.contacts.iter().filter(|c| c.kind == ContactKind::Ship).count();
+    let nearest = sonar
+        .scan
+        .echoes
+        .iter()
+        .filter(|e| e.surface != Surface::Water)
+        .map(|e| e.position.distance(frame.position))
+        .fold(f64::INFINITY, f64::min);
+    for (label, mut text) in &mut labels {
+        let s = match label.0 {
+            // Display x is right, y up and -z forward; show forward as +z.
+            Side::Thrust => {
+                format!("THRUST m/s2\nx {:+5.1}  y {:+5.1}  z {:+5.1}", t.x, t.y, -t.z)
+            }
+            Side::Sonar => {
+                let near = if nearest.is_finite() {
+                    format!("surface {nearest:.0} m")
+                } else {
+                    "clear".to_string()
+                };
+                format!("SONAR {range:.0} m\n{ships} ship(s)  {near}")
+            }
+        };
+        if text.0 != s {
+            text.0 = s;
+        }
+    }
+}

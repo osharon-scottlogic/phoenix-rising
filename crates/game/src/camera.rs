@@ -42,6 +42,8 @@ fn spawn_camera(mut commands: Commands, net: Res<Net>) {
         WorldPos(spawn),
         Transform::default(),
         sky_fog(),
+        // The instrument spheres add cameras of their own; the HUD belongs here.
+        IsDefaultUiCamera,
     ));
 }
 

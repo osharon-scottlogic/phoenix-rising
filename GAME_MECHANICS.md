@@ -101,14 +101,24 @@ Respawn (kills mode): at a random point away from enemies, after about 3 s, with
 - Single-player runs on the same server code (see `ARCHITECTURE.md` section 10).
 - Enemies are **bots** that send the same per-seat controls as players. The same bots drive the headless server test (`ARCHITECTURE.md` section 12).
 
-## 11. Build order
+## 11. Instruments
+
+Two spheres sit in the bottom corners of the screen. Both use the same frame: level with the horizon and turned with the ship's heading, so into the screen is where the ship is heading and up is always up. A tick marks north.
+
+- **Thrust sphere (left)**: a small model of the ship in its current pitch and roll; the engines' thrust as an arrow, split into its x (right), y (up) and z (forward) parts, with gravity drawn for comparison; and a **red glow on the side the ship was hit from**, fading over about 1.5 s. The server reports the direction of every hit.
+- **Sonar sphere (right)**: a 3D view around the ship, which sits at the centre. It shows other ships, projectiles (once weapons exist), and echoes from the ground, map walls, ceiling and water surface.
+  - **Range**: 10 times the ship's length (Hornet: 12 m, so 120 m). Bigger ships see further.
+  - **Line of sight**: sonar cannot see through anything solid. A ship behind a ridge or a wall is not shown, and nothing beyond the first surface echoes. Water is shown but does not block.
+  - The rule lives in `sim` (`sim::sonar`), like every other rule. Today the client runs it on the snapshots it already has; when cloak arrives, the server stops sending hidden ships, so sonar cannot reveal them either.
+
+## 12. Build order
 
 1. **Walking skeleton**: one pilot-seat ship over generated terrain with gravity, fuel, drift, speed limit with jitter, collision damage and bounce, water, walled edge. Goal: reach a target.
 2. Bullets, ammo, health, then **kills mode** in multiplayer with respawn and kill credit.
 3. Bots for single-player.
 4. Further weapons, pickups, weight, multi-crew ships and other scenarios, one at a time.
 
-## 12. Open questions
+## 13. Open questions
 
 - **Drift on gravity 0 maps** has nothing limiting it, so it becomes permanent free flight there. Accept, or cap its duration?
 - **Semi-auto aim** (the ship steers toward a crosshair): deferred. If it aims better than manual flight, it needs balancing before multiplayer.
@@ -116,3 +126,4 @@ Respawn (kills mode): at a random point away from enemies, after about 3 s, with
 - **Starting loadout** per scenario, and how pickups respawn.
 - **Turret limits**: how far each turret can rotate, and whether gunners share the ship's ammo.
 - **Other edge behaviours** (wrap, lose thrust): exact rules.
+- **Sonar range** of 10 ship lengths is under 1.5 s of flight at top speed for a Hornet. Tune once there is combat.

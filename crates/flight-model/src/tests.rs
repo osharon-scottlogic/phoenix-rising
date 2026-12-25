@@ -227,3 +227,39 @@ fn jitter_kicks_in_near_top_speed_only() {
     let (fast_end, _) = run(fast, Controls::NEUTRAL, &m, 0.0, 2.0);
     assert!(fast_end.forward().dot(fast.forward()) < 0.99999);
 }
+
+#[test]
+fn impacts_report_the_direction_they_came_from() {
+    let m = map(1.0, None);
+    // Dive into flat ground: the hit comes from below.
+    let mut s = ship_at(10.0, 0.0);
+    s.free = DVec3::new(0.0, -40.0, 0.0);
+    let (_, impacts) = run(s, Controls::NEUTRAL, &m, 0.0, 0.5);
+    assert!(!impacts.is_empty());
+    assert!(impacts[0].from.dot(DVec3::NEG_Y) > 0.999, "from {:?}", impacts[0].from);
+
+    // Fly into the +x wall: the hit comes from +x.
+    let mut s = ship_at(300.0, 0.0);
+    s.position.x = 990.0;
+    s.set_velocity(DVec3::new(60.0, 0.0, 0.0));
+    let (_, impacts) = run(s, Controls::NEUTRAL, &map(0.0, None), 0.0, 0.5);
+    assert!(impacts[0].from.dot(DVec3::X) > 0.999, "from {:?}", impacts[0].from);
+}
+
+#[test]
+fn thrust_is_reported_along_the_nose() {
+    let m = map(1.0, None);
+    let tuning = Tuning::default();
+    let env = Env { map: &m, ground: &FlatGround(0.0), tuning: &tuning };
+    let s = ship_at(300.0, 20.0);
+    let (_, report) = step(&s, &gas(), &env, DT);
+    assert!((report.thrust - s.forward() * tuning.thrust).length() < 1e-9);
+    let brake = Controls { brake: true, ..Controls::NEUTRAL };
+    let (_, report) = step(&s, &brake, &env, DT);
+    assert!((report.thrust + s.forward() * tuning.brake).length() < 1e-9);
+    let (_, report) = step(&s, &Controls::NEUTRAL, &env, DT);
+    assert_eq!(report.thrust, DVec3::ZERO);
+    let drift = Controls { gas: true, brake: true, ..Controls::NEUTRAL };
+    let (_, report) = step(&s, &drift, &env, DT);
+    assert_eq!(report.thrust, DVec3::ZERO, "drifting is not thrusting");
+}

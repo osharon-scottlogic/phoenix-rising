@@ -1,0 +1,270 @@
+//! The sonar: what a ship senses around itself.
+//!
+//! The rule (`GAME_MECHANICS.md` section 11): a ship's sonar reaches
+//! [`RANGE_IN_LENGTHS`] times the ship's length. It picks up other ships and
+//! projectiles inside that range, and echoes from the ground, the map walls,
+//! the ceiling and the water surface. It cannot see through anything solid:
+//! a contact behind a ridge or past a wall is not reported.
+//!
+//! [`scan`] is a pure function of the map, the ground and the positions it is
+//! given, so the server and the client's instrument use the same rule.
+
+use glam::DVec3;
+use phoenix_flight_model::{Ground, Tuning};
+use phoenix_protocol::MapDef;
+
+/// Sonar range as a multiple of the ship's length.
+pub const RANGE_IN_LENGTHS: f64 = 10.0;
+
+/// Number of rays cast for surface echoes, spread evenly over the sphere.
+pub const RAYS: usize = 192;
+
+/// Ray-march step, metres. Smaller than a terrain cell, so ridges are not
+/// skipped.
+const STEP: f64 = 2.0;
+
+/// How far a ship of this hull can sense, metres.
+pub fn range(tuning: &Tuning) -> f64 {
+    tuning.length * RANGE_IN_LENGTHS
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContactKind {
+    Ship,
+    /// Bullets and other projectiles, once weapons exist
+    /// (`GAME_MECHANICS.md` build step 2).
+    Projectile,
+}
+
+/// Something that might show up on sonar.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SonarObject {
+    pub kind: ContactKind,
+    pub id: u32,
+    pub position: DVec3,
+}
+
+/// What an echo bounced off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Surface {
+    Ground,
+    Wall,
+    Ceiling,
+    /// Seen, but does not block: sonar carries on below the surface.
+    Water,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Echo {
+    pub surface: Surface,
+    /// World position of the echo.
+    pub position: DVec3,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SonarScan {
+    /// Objects in range and in line of sight.
+    pub contacts: Vec<SonarObject>,
+    pub echoes: Vec<Echo>,
+}
+
+/// Scan around `origin` out to `range` metres.
+pub fn scan(
+    map: &MapDef,
+    ground: &dyn Ground,
+    origin: DVec3,
+    range: f64,
+    objects: impl IntoIterator<Item = SonarObject>,
+) -> SonarScan {
+    let contacts = objects
+        .into_iter()
+        .filter(|o| {
+            o.position.distance(origin) <= range && line_of_sight(map, ground, origin, o.position)
+        })
+        .collect();
+    let mut echoes = Vec::new();
+    for dir in sphere_directions(RAYS) {
+        cast(map, ground, origin, dir, range, &mut echoes);
+    }
+    SonarScan { contacts, echoes }
+}
+
+/// True when nothing solid lies between `a` and `b`.
+pub fn line_of_sight(map: &MapDef, ground: &dyn Ground, a: DVec3, b: DVec3) -> bool {
+    let d = b - a;
+    let len = d.length();
+    // Skip the last metre: a ship resting on a slope must not hide itself.
+    let steps = ((len - 1.0) / STEP).floor().max(0.0) as usize;
+    (1..=steps).all(|i| solid(map, ground, a + d * (i as f64 * STEP / len)).is_none())
+}
+
+/// What is solid at `p`, if anything.
+fn solid(map: &MapDef, ground: &dyn Ground, p: DVec3) -> Option<Surface> {
+    if p.x.abs() > map.size[0] / 2.0 || p.z.abs() > map.size[2] / 2.0 {
+        Some(Surface::Wall)
+    } else if p.y > map.size[1] {
+        Some(Surface::Ceiling)
+    } else if p.y < ground.height(p.x, p.z) {
+        Some(Surface::Ground)
+    } else {
+        None
+    }
+}
+
+/// March one ray; push the water surface (if crossed) and the first solid
+/// surface it meets.
+fn cast(
+    map: &MapDef,
+    ground: &dyn Ground,
+    origin: DVec3,
+    dir: DVec3,
+    range: f64,
+    echoes: &mut Vec<Echo>,
+) {
+    let water = map.water.map(|w| w.height);
+    let steps = (range / STEP).ceil() as usize;
+    let mut prev = 0.0;
+    for i in 1..=steps {
+        let t = (i as f64 * STEP).min(range);
+        let p = origin + dir * t;
+        if let Some(h) = water {
+            let y0 = origin.y + dir.y * prev;
+            if (y0 - h) * (p.y - h) < 0.0 {
+                let tw = (h - origin.y) / dir.y;
+                echoes.push(Echo { surface: Surface::Water, position: origin + dir * tw });
+            }
+        }
+        if let Some(surface) = solid(map, ground, p) {
+            // Narrow down where the ray went in.
+            let (mut lo, mut hi) = (prev, t);
+            for _ in 0..6 {
+                let mid = (lo + hi) / 2.0;
+                if solid(map, ground, origin + dir * mid).is_some() {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            echoes.push(Echo { surface, position: origin + dir * lo });
+            return;
+        }
+        prev = t;
+    }
+}
+
+/// `n` unit vectors spread evenly over the sphere (Fibonacci lattice).
+fn sphere_directions(n: usize) -> impl Iterator<Item = DVec3> {
+    let golden = std::f64::consts::PI * (3.0 - 5f64.sqrt());
+    (0..n).map(move |i| {
+        let y = 1.0 - 2.0 * (i as f64 + 0.5) / n as f64;
+        let r = (1.0 - y * y).sqrt();
+        let a = golden * i as f64;
+        DVec3::new(r * a.cos(), y, r * a.sin())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use phoenix_flight_model::FlatGround;
+    use phoenix_protocol::{EdgeBehaviour, TerrainParams, Water};
+
+    fn map(water: Option<Water>) -> MapDef {
+        MapDef {
+            size: [2000.0, 600.0, 2000.0],
+            edge: EdgeBehaviour::Wall,
+            gravity: 1.0,
+            water,
+            terrain: TerrainParams { seed: 0, cell_size: 8.0, amplitude: 0.0, feature_size: 100.0 },
+        }
+    }
+
+    /// Flat ground at 0 with a 100 m high wall-like ridge across x = 50..60.
+    struct Ridge;
+    impl Ground for Ridge {
+        fn height(&self, x: f64, _z: f64) -> f64 {
+            if (50.0..60.0).contains(&x) { 100.0 } else { 0.0 }
+        }
+        fn normal(&self, _x: f64, _z: f64) -> DVec3 {
+            DVec3::Y
+        }
+    }
+
+    fn ship(id: u32, x: f64, y: f64, z: f64) -> SonarObject {
+        SonarObject { kind: ContactKind::Ship, id, position: DVec3::new(x, y, z) }
+    }
+
+    #[test]
+    fn range_is_ten_ship_lengths() {
+        let t = Tuning::default();
+        assert_eq!(range(&t), t.length * 10.0);
+    }
+
+    #[test]
+    fn sees_ships_in_range_only() {
+        let m = map(None);
+        let me = DVec3::new(0.0, 50.0, 0.0);
+        let s = scan(
+            &m,
+            &FlatGround(0.0),
+            me,
+            120.0,
+            [ship(2, 0.0, 50.0, -100.0), ship(3, 0.0, 50.0, -130.0)],
+        );
+        let ids: Vec<u32> = s.contacts.iter().map(|c| c.id).collect();
+        assert_eq!(ids, vec![2]);
+    }
+
+    #[test]
+    fn cannot_see_past_a_ridge() {
+        let m = map(None);
+        let me = DVec3::new(0.0, 20.0, 0.0);
+        let s = scan(&m, &Ridge, me, 120.0, [ship(2, 100.0, 20.0, 0.0), ship(3, 40.0, 20.0, 0.0)]);
+        let ids: Vec<u32> = s.contacts.iter().map(|c| c.id).collect();
+        assert_eq!(ids, vec![3], "the ship behind the ridge is hidden");
+        // The ridge itself echoes at its near face.
+        assert!(
+            s.echoes
+                .iter()
+                .any(|e| e.surface == Surface::Ground && (e.position.x - 50.0).abs() < 0.5)
+        );
+        // ...and nothing echoes from beyond it.
+        assert!(s.echoes.iter().all(|e| e.position.x < 50.5));
+    }
+
+    #[test]
+    fn cannot_see_past_the_map_wall() {
+        let m = map(None);
+        let me = DVec3::new(950.0, 300.0, 0.0);
+        let s = scan(&m, &FlatGround(0.0), me, 120.0, []);
+        let walls: Vec<_> = s.echoes.iter().filter(|e| e.surface == Surface::Wall).collect();
+        assert!(!walls.is_empty());
+        assert!(walls.iter().all(|e| (e.position.x - 1000.0).abs() < 0.5));
+        assert!(s.echoes.iter().all(|e| e.position.x <= 1000.0));
+    }
+
+    #[test]
+    fn ground_echoes_lie_on_the_ground_within_range() {
+        let m = map(None);
+        let me = DVec3::new(0.0, 30.0, 0.0);
+        let s = scan(&m, &FlatGround(0.0), me, 120.0, []);
+        let ground: Vec<_> = s.echoes.iter().filter(|e| e.surface == Surface::Ground).collect();
+        // Roughly the share of rays pointing far enough down to reach.
+        assert!(ground.len() > RAYS / 3, "{} ground echoes", ground.len());
+        for e in ground {
+            assert!(e.position.y.abs() < 0.1);
+            assert!(e.position.distance(me) <= 120.0 + 1e-9);
+        }
+    }
+
+    #[test]
+    fn water_surface_echoes_but_does_not_block() {
+        let water = Water { height: 10.0, acidity: 0.0, transparency: 1.0 };
+        let m = map(Some(water));
+        let me = DVec3::new(0.0, 30.0, 0.0);
+        let s = scan(&m, &FlatGround(0.0), me, 120.0, [ship(2, 0.0, 5.0, -20.0)]);
+        assert_eq!(s.contacts.len(), 1, "a submerged ship is still seen");
+        assert!(s.echoes.iter().any(|e| e.surface == Surface::Water));
+        assert!(s.echoes.iter().any(|e| e.surface == Surface::Ground));
+    }
+}

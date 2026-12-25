@@ -58,6 +58,9 @@ pub struct Tuning {
     pub drift_blend: f64,
     /// Collision sphere radius, metres.
     pub hull_radius: f64,
+    /// Overall length of the hull, metres (`SHIPS.md` section 8). Sensors
+    /// scale with it: the sonar reaches 10 lengths.
+    pub length: f64,
     /// Impacts slower than this (m/s into the surface) do no damage.
     pub safe_impact_speed: f64,
     /// Health lost per m/s of impact above the safe speed (health is 0..1).
@@ -94,6 +97,7 @@ impl Default for Tuning {
             drift_cooldown: 1.5,
             drift_blend: 0.4,
             hull_radius: 3.0,
+            length: 12.0,
             safe_impact_speed: 5.0,
             impact_damage_per_mps: 0.012,
             water_impact_multiplier: 0.15,
@@ -211,12 +215,17 @@ pub struct Impact {
     pub damage: f64,
     pub speed: f64,
     pub water: bool,
+    /// World-space unit vector from the ship towards what it hit.
+    pub from: DVec3,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StepReport {
     pub impacts: Vec<Impact>,
     pub destroyed_now: bool,
+    /// World-space acceleration the engines applied this step, m/s². Zero
+    /// when coasting, drifting or out of fuel.
+    pub thrust: DVec3,
 }
 
 /// Advance one ship by `dt` seconds.
@@ -281,6 +290,7 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
     //    Thrust pointed against the free motion also cancels it.
     if !both && s.fuel > 0.0 && (c.gas || c.brake) {
         let (dir, accel) = if c.gas { (fwd, t.thrust) } else { (-fwd, t.brake) };
+        report.thrust = dir * accel;
         if c.gas {
             s.speed += t.thrust * dt;
         } else {
@@ -327,7 +337,7 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         if s.underwater && !was_underwater && vy < 0.0 {
             let damage = impact_damage(-vy, t) * t.water_impact_multiplier;
             s.health -= damage;
-            report.impacts.push(Impact { damage, speed: -vy, water: true });
+            report.impacts.push(Impact { damage, speed: -vy, water: true, from: DVec3::NEG_Y });
         }
     } else {
         s.underwater = false;
@@ -390,7 +400,7 @@ fn collide(v: &mut DVec3, health: &mut f64, n: DVec3, t: &Tuning, report: &mut S
     let damage = impact_damage(into, t);
     *health -= damage;
     *v -= n * ((1.0 + t.restitution) * vn);
-    report.impacts.push(Impact { damage, speed: into, water: false });
+    report.impacts.push(Impact { damage, speed: into, water: false, from: -n });
     true
 }
 

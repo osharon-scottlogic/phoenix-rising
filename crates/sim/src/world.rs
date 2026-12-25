@@ -9,9 +9,10 @@ use phoenix_protocol::{
 use phoenix_terrain_gen::Terrain;
 
 use crate::TICK_DT;
+use crate::sonar::{self, ContactKind, SonarObject, SonarScan};
 
 /// `terrain-gen` seen through the flight model's `Ground` trait.
-struct TerrainGround<'a>(&'a Terrain);
+pub struct TerrainGround<'a>(pub &'a Terrain);
 
 impl Ground for TerrainGround<'_> {
     fn height(&self, x: f64, z: f64) -> f64 {
@@ -36,6 +37,8 @@ pub struct Ship {
     pub seats: Vec<Seat>,
     pub spawned_at_tick: u64,
     pub finished: bool,
+    /// Engine acceleration on the last tick, for the thrust instrument.
+    pub thrust: DVec3,
 }
 
 impl Ship {
@@ -52,6 +55,7 @@ impl Ship {
             drift_cooldown: s.drift.cooldown,
             underwater: s.underwater,
             destroyed: s.destroyed,
+            thrust: self.thrust.to_array(),
         }
     }
 
@@ -113,6 +117,7 @@ impl World {
                 }],
                 spawned_at_tick: self.tick,
                 finished: false,
+                thrust: DVec3::ZERO,
             },
         );
         id
@@ -125,6 +130,7 @@ impl World {
             ship.state = state;
             ship.spawned_at_tick = tick;
             ship.finished = false;
+            ship.thrust = DVec3::ZERO;
             for seat in &mut ship.seats {
                 seat.controls = Controls::NEUTRAL;
             }
@@ -184,11 +190,13 @@ impl World {
             let controls = ship.pilot_controls();
             let (next, report) = fm::step(&ship.state, &controls, &env, TICK_DT);
             ship.state = next;
+            ship.thrust = report.thrust;
             for impact in report.impacts {
                 events.push(GameEvent::Impact {
                     ship: ship.id,
                     damage: impact.damage,
                     water: impact.water,
+                    from: impact.from.to_array(),
                 });
             }
             if report.destroyed_now && !ship.finished {
@@ -202,6 +210,24 @@ impl World {
             }
         }
         events
+    }
+
+    /// What a ship's sonar picks up right now: other ships within range and
+    /// in line of sight, and echoes from the ground, walls and ceiling.
+    pub fn sonar(&self, id: ShipId) -> Option<SonarScan> {
+        let ship = self.ships.get(&id)?;
+        let others = self
+            .ships
+            .values()
+            .filter(|s| s.id != id && !s.state.destroyed)
+            .map(|s| SonarObject { kind: ContactKind::Ship, id: s.id, position: s.state.position });
+        Some(sonar::scan(
+            &self.scenario.map,
+            &TerrainGround(&self.terrain),
+            ship.state.position,
+            sonar::range(&self.tuning),
+            others,
+        ))
     }
 
     pub fn snapshots(&self) -> Vec<ShipSnapshot> {
