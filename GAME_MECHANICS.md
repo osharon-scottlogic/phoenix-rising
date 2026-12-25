@@ -36,7 +36,7 @@ Terrain is procedurally generated from a seed (see `terrain-gen`). A map with a 
 
 - **Inputs (pilot)**: pitch (nose up/down), roll (left/right), gas, brake, fire, switch weapon (cycle), number keys (select a weapon directly), pause (single-player only).
 - **No yaw.** Turning is bank and pull. Roll is fast and turns are tight, so it feels arcade rather than sim.
-- **Velocity follows the nose.** Turning the nose turns the motion with it, except during drift.
+- **Velocity follows the nose.** Turning the nose turns the motion with it, except during drift. **No sideways slide:** apart from drift, the only motion not along the nose is the vertical motion from gravity or a bounce. Disruptor mines (section on weapons, later) are the one planned exception.
 - **Speed is kept.** Releasing gas and brake keeps the current speed. Gas accelerates forward; brake decelerates, can bring the ship to a standstill, and can push it into reverse.
 - **Gravity is real**, scaled by the map's gravity value. Only gas fights it, so staying in the air on a gravity 1 map means constant thrust. No lift or stall model.
 - **Fuel.** Gas and brake burn fuel. Coasting does not. An empty tank means no thrust, so the ship falls under gravity.
@@ -54,7 +54,7 @@ Terrain is procedurally generated from a seed (see `terrain-gen`). A map with a 
 ## 6. Damage and health
 
 - A single **health bar** (shown as shield) takes every kind of damage: weapons, collisions, acid. It can be repaired with repair kits.
-- **Collisions** (terrain, walls, other ships): damage depends on the speed into the surface (speed times angle), from a small scratch to a total loss. What survives bounces back with equal force (velocity reflected off the surface).
+- **Collisions** (terrain, walls, other ships): damage depends on the speed into the surface (speed times angle), from a small scratch to a total loss. What survives bounces back with equal force (velocity reflected off the surface). The bounce then follows the nose like any other motion: the reflected velocity becomes forward or reverse speed plus an up or down kick, so the pilot keeps control.
 - **Water entry** uses the same rule with a much smaller damage multiplier. Ships can fly underwater, where water adds drag and acidity deals damage per second.
 
 ## 7. Weapons and items

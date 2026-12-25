@@ -170,13 +170,53 @@ fn gentle_touchdown_does_no_damage() {
 #[test]
 fn walls_reflect_the_ship() {
     let m = map(0.0, None);
-    let mut s = ship_at(300.0, 0.0);
-    s.position.x = 990.0;
-    s.set_velocity(DVec3::new(60.0, 0.0, 0.0));
+    // Nose east (+x), flying into the east wall.
+    let mut s =
+        ShipState::new(DVec3::new(990.0, 300.0, 0.0), 90f64.to_radians(), &Tuning::default(), 7);
+    s.speed = 60.0;
     let (end, impacts) = run(s, Controls::NEUTRAL, &m, 0.0, 1.0);
     assert_eq!(impacts.len(), 1);
     assert!(end.velocity().x < 0.0);
+    assert!(end.speed < 0.0, "the bounce is reverse speed along the nose");
     assert!(end.position.x < 1000.0);
+}
+
+#[test]
+fn bouncing_off_a_wall_at_an_angle_leaves_no_sideways_slide() {
+    let m = map(0.0, None);
+    // Nose 30 degrees off the wall's normal.
+    let mut s =
+        ShipState::new(DVec3::new(990.0, 300.0, 0.0), 60f64.to_radians(), &Tuning::default(), 7);
+    s.speed = 60.0;
+    let (end, impacts) = run(s, Controls::NEUTRAL, &m, 0.0, 0.5);
+    assert_eq!(impacts.len(), 1);
+    let v = end.velocity();
+    assert!(v.normalize().dot(end.forward()).abs() > 0.999, "moves along the nose: {v}");
+}
+
+#[test]
+fn turning_after_a_fall_does_not_slide_sideways() {
+    let m = map(1.0, None);
+    // Coast and fall for 2 s, then bank and pull hard for a second.
+    let (fallen, _) = run(ship_at(400.0, 40.0), Controls::NEUTRAL, &m, 0.0, 2.0);
+    assert!(fallen.free.y < -15.0);
+    let turn = Controls { roll: 1.0, pitch: 1.0, ..Controls::NEUTRAL };
+    let (end, _) = run(fallen, turn, &m, 0.0, 1.0);
+    assert_eq!(end.free.x, 0.0);
+    assert_eq!(end.free.z, 0.0);
+    // Remove gravity's share: what is left points along the nose.
+    let v = end.velocity() - end.free;
+    assert!(v.normalize().dot(end.forward()) > 0.999);
+}
+
+#[test]
+fn after_a_drift_any_sideways_motion_is_gone() {
+    let m = map(0.0, None);
+    let drift_pull = Controls { gas: true, brake: true, pitch: 1.0, ..Controls::NEUTRAL };
+    let (drifted, _) = run(ship_at(300.0, 40.0), drift_pull, &m, 0.0, 0.5);
+    let (end, _) = run(drifted, Controls::NEUTRAL, &m, 0.0, 1.0);
+    assert!(end.free.length() < 1e-9);
+    assert!(end.velocity().normalize().dot(end.forward()) > 0.999);
 }
 
 #[test]
@@ -239,10 +279,10 @@ fn impacts_report_the_direction_they_came_from() {
     assert!(!impacts.is_empty());
     assert!(impacts[0].from.dot(DVec3::NEG_Y) > 0.999, "from {:?}", impacts[0].from);
 
-    // Fly into the +x wall: the hit comes from +x.
-    let mut s = ship_at(300.0, 0.0);
-    s.position.x = 990.0;
-    s.set_velocity(DVec3::new(60.0, 0.0, 0.0));
+    // Fly nose-first into the +x wall: the hit comes from +x.
+    let mut s =
+        ShipState::new(DVec3::new(990.0, 300.0, 0.0), 90f64.to_radians(), &Tuning::default(), 7);
+    s.speed = 60.0;
     let (_, impacts) = run(s, Controls::NEUTRAL, &map(0.0, None), 0.0, 0.5);
     assert!(impacts[0].from.dot(DVec3::X) > 0.999, "from {:?}", impacts[0].from);
 }
