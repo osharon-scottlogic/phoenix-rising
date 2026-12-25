@@ -120,12 +120,18 @@ fn setup_world(
         ));
     }
 
-    // Walls: tall translucent panels on the map edge.
+    // Walls: a thin see-through net on the map edge, over a faint tint so
+    // the wall still reads as a surface between the lines.
     let wall_mat = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 0.35, 0.2, 0.12),
-        emissive: LinearRgba::rgb(0.4, 0.08, 0.02),
+        base_color: Color::srgba(1.0, 0.35, 0.2, 0.06),
         alpha_mode: AlphaMode::Blend,
         cull_mode: None,
+        unlit: true,
+        ..default()
+    });
+    let net_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(1.0, 0.55, 0.3, 0.45),
+        alpha_mode: AlphaMode::Blend,
         unlit: true,
         ..default()
     });
@@ -145,12 +151,19 @@ fn setup_world(
         (DVec3::new(0.0, sy / 2.0, -sz / 2.0), Vec2::new(sx as f32, sy as f32), Quat::IDENTITY),
     ];
     for (pos, size, rot) in walls {
-        commands.spawn((
-            Mesh3d(meshes.add(Rectangle::new(size.x, size.y))),
-            MeshMaterial3d(wall_mat.clone()),
-            WorldPos(pos),
-            Transform::from_rotation(rot),
-        ));
+        commands
+            .spawn((
+                Mesh3d(meshes.add(Rectangle::new(size.x, size.y))),
+                MeshMaterial3d(wall_mat.clone()),
+                WorldPos(pos),
+                Transform::from_rotation(rot),
+                Visibility::default(),
+            ))
+            .with_child((
+                Mesh3d(meshes.add(grid_lines(size, WALL_NET_SPACING))),
+                MeshMaterial3d(net_mat.clone()),
+                Transform::default(),
+            ));
     }
 
     // Target: a glowing sphere with a beacon reaching to the sky.
@@ -207,6 +220,32 @@ fn build_chunks(
 
 /// Two triangles per cell, split along the (x+1, z)-(x, z+1) diagonal to
 /// match `Terrain::height_at`. Vertices are relative to the chunk origin.
+/// Metres between the lines of the net drawn on the map walls.
+const WALL_NET_SPACING: f32 = 32.0;
+
+/// A grid of lines covering a `size` rectangle centred on the origin in the
+/// XY plane, like `Rectangle`.
+fn grid_lines(size: Vec2, spacing: f32) -> Mesh {
+    let half = size / 2.0;
+    let mut positions = Vec::new();
+    let columns = (size.x / spacing).round().max(1.0) as u32;
+    for i in 0..=columns {
+        let x = -half.x + size.x * i as f32 / columns as f32;
+        positions.push([x, -half.y, 0.0]);
+        positions.push([x, half.y, 0.0]);
+    }
+    let rows = (size.y / spacing).round().max(1.0) as u32;
+    for i in 0..=rows {
+        let y = -half.y + size.y * i as f32 / rows as f32;
+        positions.push([-half.x, y, 0.0]);
+        positions.push([half.x, y, 0.0]);
+    }
+    let normals = vec![[0.0, 0.0, 1.0]; positions.len()];
+    Mesh::new(PrimitiveTopology::LineList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+}
+
 fn chunk_mesh(terrain: &Terrain, chunk: &Chunk, water_level: f64) -> Mesh {
     let side = chunk.side();
     let s = chunk.cell_size;

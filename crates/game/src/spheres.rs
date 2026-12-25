@@ -43,7 +43,7 @@ const MARGIN: f32 = 16.0;
 /// Seconds a hit glows for.
 const HIT_GLOW: f32 = 1.5;
 /// Seconds between sonar scans.
-const SCAN_INTERVAL: f32 = 1.0 / 15.0;
+const SCAN_INTERVAL: f32 = 1.0 / 10.0;
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum Side {
@@ -388,6 +388,7 @@ fn draw_sonar(
     time: Res<Time<Fixed>>,
     sonar: Res<Sonar>,
     mut g: Gizmos<SphereGizmos>,
+    mut neighbours: Local<Option<Vec<Vec<usize>>>>,
 ) {
     let alpha = alpha(&time);
     let Some(frame) = Frame::of(&net, alpha) else { return };
@@ -404,21 +405,34 @@ fn draw_sonar(
     let nose = frame.dir(frame.ship * DVec3::NEG_Z) * 0.12;
     g.line(c - nose * 0.5, c + nose, Color::WHITE);
 
-    // Echoes are kept in world space, so they stay put as we fly between scans.
+    // Echoes are kept in world space, so they stay put as we fly between
+    // scans. Each echo is joined to the echoes of the neighbouring rays, so
+    // surfaces read as a wire mesh rather than loose dots.
+    let neighbours = neighbours.get_or_insert_with(sonar::ray_neighbours);
+    let mut solid = vec![None; sonar::RAYS];
+    let mut water = vec![None; sonar::RAYS];
     for echo in &sonar.scan.echoes {
         let d = frame.dir(echo.position - frame.position) / range as f32;
-        if d.length() > 1.0 {
-            continue;
+        let slot = if echo.surface == Surface::Water { &mut water } else { &mut solid };
+        slot[echo.ray] = Some((d, echo_colour(echo.surface, d.length())));
+    }
+    // An edge longer than this (relative to its distance from the ship) spans
+    // a drop or a gap between separate surfaces, and is left out.
+    let spacing = (4.0 * std::f32::consts::PI / sonar::RAYS as f32).sqrt();
+    for layer in [&solid, &water] {
+        for (i, list) in neighbours.iter().enumerate() {
+            let Some((a, ca)) = layer[i] else { continue };
+            for &j in list {
+                let Some((b, cb)) = layer[j] else { continue };
+                if a.length() > 1.0 || b.length() > 1.0 {
+                    continue;
+                }
+                if a.distance(b) > spacing * 2.5 * a.length().max(b.length()) + 0.04 {
+                    continue;
+                }
+                g.line_gradient(c + a, c + b, ca, cb);
+            }
         }
-        let colour = match echo.surface {
-            Surface::Ground => Color::srgba(0.4, 1.0, 0.45, 0.85),
-            Surface::Wall | Surface::Ceiling => Color::srgba(1.0, 0.75, 0.3, 0.9),
-            Surface::Water => Color::srgba(0.3, 0.6, 1.0, 0.7),
-        };
-        // Nearer echoes are drawn larger.
-        let k = 0.035 * (1.2 - d.length());
-        g.line(c + d - Vec3::X * k, c + d + Vec3::X * k, colour);
-        g.line(c + d - Vec3::Y * k, c + d + Vec3::Y * k, colour);
     }
 
     // Contacts: the latest positions of whatever the last scan could see.
@@ -444,6 +458,16 @@ fn draw_sonar(
         g.line(c + d, c + foot, colour.with_alpha(0.5));
         g.circle(Isometry3d::new(c + foot, level), size * 0.5, colour.with_alpha(0.5))
             .resolution(12);
+    }
+}
+
+/// Echo colour by surface, fading towards the edge of the range.
+fn echo_colour(surface: Surface, distance: f32) -> Color {
+    let fade = (1.15 - distance).clamp(0.25, 1.0);
+    match surface {
+        Surface::Ground => Color::srgba(0.4, 1.0, 0.45, 0.9 * fade),
+        Surface::Wall | Surface::Ceiling => Color::srgba(1.0, 0.75, 0.3, 0.95 * fade),
+        Surface::Water => Color::srgba(0.3, 0.6, 1.0, 0.7 * fade),
     }
 }
 

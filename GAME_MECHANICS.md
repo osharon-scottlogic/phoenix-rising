@@ -106,7 +106,7 @@ Respawn (kills mode): at a random point away from enemies, after about 3 s, with
 Two spheres sit in the bottom corners of the screen. Both use the same frame: level with the horizon and turned with the ship's heading, so into the screen is where the ship is heading and up is always up. A tick marks north.
 
 - **Thrust sphere (left)**: a small model of the ship in its current pitch and roll; the engines' thrust as an arrow, split into its x (right), y (up) and z (forward) parts, with gravity drawn for comparison; and a **red glow on the side the ship was hit from**, fading over about 1.5 s. The server reports the direction of every hit.
-- **Sonar sphere (right)**: a 3D view around the ship, which sits at the centre. It shows other ships, projectiles (once weapons exist), and echoes from the ground, map walls, ceiling and water surface.
+- **Sonar sphere (right)**: a 3D view around the ship, which sits at the centre. It shows other ships, projectiles (once weapons exist), and echoes from the ground, map walls, ceiling and water surface. Neighbouring echoes are joined into a wire mesh so surfaces read as surfaces.
   - **Range**: 10 times the ship's length (Hornet: 12 m, so 120 m). Bigger ships see further.
   - **Line of sight**: sonar cannot see through anything solid. A ship behind a ridge or a wall is not shown, and nothing beyond the first surface echoes. Water is shown but does not block.
   - The rule lives in `sim` (`sim::sonar`), like every other rule. Today the client runs it on the snapshots it already has; when cloak arrives, the server stops sending hidden ships, so sonar cannot reveal them either.
