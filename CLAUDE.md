@@ -1,6 +1,6 @@
 # Phoenix Rising: notes for AI assistants
 
-Read `ARCHITECTURE.md` and `GAME_MECHANICS.md` before changing anything. They are
+Read `ARCHITECTURE.md`, `GAME_MECHANICS.md` and `SHIPS.md` before changing anything. They are
 the agreed design; code follows them, not the other way round.
 
 ## Dependency rules (enforced by `scripts/check-deps.py` in CI)
