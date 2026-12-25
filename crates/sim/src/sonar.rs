@@ -17,11 +17,14 @@ use phoenix_protocol::MapDef;
 pub const RANGE_IN_LENGTHS: f64 = 10.0;
 
 /// Number of rays cast for surface echoes, spread evenly over the sphere.
-pub const RAYS: usize = 192;
+pub const RAYS: usize = 320;
 
-/// Ray-march step, metres. Smaller than a terrain cell, so ridges are not
-/// skipped.
+/// Shortest ray-march step, metres, taken near the ground. Smaller than a
+/// terrain cell, so ridges are not skipped.
 const STEP: f64 = 2.0;
+
+/// Longest ray-march step, metres, taken high above the ground.
+const MAX_STEP: f64 = 16.0;
 
 /// How far a ship of this hull can sense, metres.
 pub fn range(tuning: &Tuning) -> f64 {
@@ -57,6 +60,9 @@ pub enum Surface {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Echo {
     pub surface: Surface,
+    /// Which ray found it, so neighbouring echoes can be joined into a surface
+    /// (see [`ray_neighbours`]).
+    pub ray: usize,
     /// World position of the echo.
     pub position: DVec3,
 }
@@ -83,8 +89,8 @@ pub fn scan(
         })
         .collect();
     let mut echoes = Vec::new();
-    for dir in sphere_directions(RAYS) {
-        cast(map, ground, origin, dir, range, &mut echoes);
+    for (ray, dir) in sphere_directions(RAYS).enumerate() {
+        cast(map, ground, origin, ray, dir, range, &mut echoes);
     }
     SonarScan { contacts, echoes }
 }
@@ -117,27 +123,33 @@ fn cast(
     map: &MapDef,
     ground: &dyn Ground,
     origin: DVec3,
+    ray: usize,
     dir: DVec3,
     range: f64,
     echoes: &mut Vec<Echo>,
 ) {
     let water = map.water.map(|w| w.height);
-    let steps = (range / STEP).ceil() as usize;
     let mut prev = 0.0;
-    for i in 1..=steps {
-        let t = (i as f64 * STEP).min(range);
+    let mut t = 0.0;
+    while t < range {
+        // Step by half the height above the ground, so open sky is crossed in
+        // a few long steps and only slopes steeper than about 60 degrees could
+        // be skipped.
+        let p = origin + dir * t;
+        let clearance = p.y - ground.height(p.x, p.z);
+        t = (t + (clearance * 0.5).clamp(STEP, MAX_STEP)).min(range);
         let p = origin + dir * t;
         if let Some(h) = water {
             let y0 = origin.y + dir.y * prev;
             if (y0 - h) * (p.y - h) < 0.0 {
                 let tw = (h - origin.y) / dir.y;
-                echoes.push(Echo { surface: Surface::Water, position: origin + dir * tw });
+                echoes.push(Echo { surface: Surface::Water, ray, position: origin + dir * tw });
             }
         }
         if let Some(surface) = solid(map, ground, p) {
             // Narrow down where the ray went in.
             let (mut lo, mut hi) = (prev, t);
-            for _ in 0..6 {
+            for _ in 0..8 {
                 let mid = (lo + hi) / 2.0;
                 if solid(map, ground, origin + dir * mid).is_some() {
                     hi = mid;
@@ -145,11 +157,25 @@ fn cast(
                     lo = mid;
                 }
             }
-            echoes.push(Echo { surface, position: origin + dir * lo });
+            echoes.push(Echo { surface, ray, position: origin + dir * lo });
             return;
         }
         prev = t;
     }
+}
+
+/// For each ray, the higher-numbered rays next to it on the sphere. Joining
+/// each echo to the echoes of these rays draws the surfaces as a wire mesh,
+/// with every edge listed once.
+pub fn ray_neighbours() -> Vec<Vec<usize>> {
+    let dirs: Vec<DVec3> = sphere_directions(RAYS).collect();
+    // Mean spacing between rays, as an angle's chord; neighbours sit within
+    // about 1.6 spacings on a Fibonacci lattice.
+    let spacing = (4.0 * std::f64::consts::PI / RAYS as f64).sqrt();
+    dirs.iter()
+        .enumerate()
+        .map(|(i, a)| (i + 1..RAYS).filter(|&j| a.distance(dirs[j]) < spacing * 1.6).collect())
+        .collect()
 }
 
 /// `n` unit vectors spread evenly over the sphere (Fibonacci lattice).
@@ -255,6 +281,20 @@ mod tests {
             assert!(e.position.y.abs() < 0.1);
             assert!(e.position.distance(me) <= 120.0 + 1e-9);
         }
+    }
+
+    #[test]
+    fn every_ray_has_a_few_neighbours() {
+        let n = ray_neighbours();
+        let mut degree = vec![0; RAYS];
+        for (i, list) in n.iter().enumerate() {
+            for &j in list {
+                assert!(j > i);
+                degree[i] += 1;
+                degree[j] += 1;
+            }
+        }
+        assert!(degree.iter().all(|&d| (4..=10).contains(&d)), "{degree:?}");
     }
 
     #[test]
