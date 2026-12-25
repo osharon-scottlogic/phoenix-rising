@@ -17,6 +17,7 @@ pub mod origin;
 pub mod ship_model;
 pub mod spheres;
 pub mod state;
+pub mod target_hud;
 pub mod terrain;
 
 pub use bevy;
@@ -46,6 +47,7 @@ impl Plugin for GamePlugin {
                 camera::CameraPlugin,
                 instruments::InstrumentsPlugin,
                 spheres::SpheresPlugin,
+                target_hud::TargetHudPlugin,
             ));
     }
 }

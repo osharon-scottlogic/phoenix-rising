@@ -8,8 +8,9 @@ use phoenix_terrain_gen::Terrain;
 use crate::net::Net;
 use crate::state::AppState;
 
+/// Root of every HUD overlay; shown only while flying.
 #[derive(Component)]
-struct Hud;
+pub(crate) struct Hud;
 
 #[derive(Component)]
 struct HudReadout;

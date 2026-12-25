@@ -11,6 +11,10 @@ use crate::origin::WorldPos;
 #[derive(Component)]
 pub struct ChaseCamera;
 
+/// The camera has been moved behind the ship for this frame.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FollowShip;
+
 /// Distances in metres, first guesses.
 const BEHIND: f64 = 24.0;
 const ABOVE: f64 = 7.0;
@@ -32,7 +36,10 @@ impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_camera).add_systems(Update, decay_shake).add_systems(
             PostUpdate,
-            follow.after(crate::aircraft::PlaceShips).before(crate::origin::ApplyOrigin),
+            follow
+                .in_set(FollowShip)
+                .after(crate::aircraft::PlaceShips)
+                .before(crate::origin::ApplyOrigin),
         );
     }
 }
