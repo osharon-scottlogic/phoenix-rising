@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// Checked on connect. Client and server are released together, so a mismatch
 /// means a stale build and the connection is refused.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 pub type PlayerId = u32;
 pub type ShipId = u32;
@@ -78,6 +78,41 @@ pub struct TerrainParams {
     pub feature_size: f64,
 }
 
+/// Solid rock with tunnels cut through it, as a grid of cubic cells. The grid
+/// fills the map exactly: x and z run from `-size / 2`, y from 0, and
+/// everything outside the grid counts as rock.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Maze {
+    /// Edge of one cell, metres.
+    pub cell_size: f64,
+    /// Bottom layer first. Each layer lists its rows from north (-z) to south
+    /// (+z), each row its cells from west (-x) to east (+x). `#` is rock,
+    /// any other character is open (`S` and `T` are handy marks for the
+    /// spawn and the target).
+    pub layers: Vec<Vec<String>>,
+}
+
+impl Maze {
+    /// Cells along x, y and z.
+    pub fn dims(&self) -> [usize; 3] {
+        let depth = self.layers.first().map_or(0, |l| l.len());
+        let width = self.layers.first().and_then(|l| l.first()).map_or(0, |r| r.len());
+        [width, self.layers.len(), depth]
+    }
+
+    /// Whether cell (x, y, z) is open. Cells outside the grid are rock.
+    pub fn open(&self, x: i64, y: i64, z: i64) -> bool {
+        if x < 0 || y < 0 || z < 0 {
+            return false;
+        }
+        self.layers
+            .get(y as usize)
+            .and_then(|layer| layer.get(z as usize))
+            .and_then(|row| row.as_bytes().get(x as usize))
+            .is_some_and(|&c| c != b'#')
+    }
+}
+
 /// A map: playable volume, edges, gravity, water and terrain.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MapDef {
@@ -89,6 +124,10 @@ pub struct MapDef {
     pub gravity: f64,
     pub water: Option<Water>,
     pub terrain: TerrainParams,
+    /// Tunnels through solid rock, filling the whole map. With a maze the
+    /// terrain is only the floor under the grid and is not drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maze: Option<Maze>,
 }
 
 /// One seat in a ship. Players control seats, never ships.
@@ -117,6 +156,9 @@ pub enum Goal {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScenarioDef {
     pub name: String,
+    /// One line for the scenario list in the menu.
+    #[serde(default)]
+    pub description: String,
     pub map: MapDef,
     pub goal: Goal,
     /// Where ships start: x, z and height above the highest ground nearby.

@@ -1,5 +1,5 @@
 use super::*;
-use phoenix_protocol::{EdgeBehaviour, TerrainParams, Water};
+use phoenix_protocol::{EdgeBehaviour, Maze, TerrainParams, Water};
 
 const DT: f64 = 1.0 / 120.0;
 
@@ -10,6 +10,7 @@ fn map(gravity: f64, water: Option<Water>) -> MapDef {
         gravity,
         water,
         terrain: TerrainParams { seed: 0, cell_size: 8.0, amplitude: 0.0, feature_size: 100.0 },
+        maze: None,
     }
 }
 
@@ -262,4 +263,46 @@ fn thrust_is_reported_along_the_nose() {
     let drift = Controls { gas: true, brake: true, ..Controls::NEUTRAL };
     let (_, report) = step(&s, &drift, &env, DT);
     assert_eq!(report.thrust, DVec3::ZERO, "drifting is not thrusting");
+}
+
+/// A straight tunnel along z through rock: 3 x 3 cells of 40 m, open only in
+/// the middle column.
+fn tunnel_map() -> MapDef {
+    let layer = |open: bool| -> Vec<String> {
+        (0..3).map(|_| if open { "#.#" } else { "###" }.to_string()).collect()
+    };
+    MapDef {
+        size: [120.0, 120.0, 120.0],
+        gravity: 0.0,
+        maze: Some(Maze { cell_size: 40.0, layers: vec![layer(false), layer(true), layer(false)] }),
+        ..map(0.0, None)
+    }
+}
+
+#[test]
+fn maze_walls_bounce_the_ship_back_into_the_tunnel() {
+    let m = tunnel_map();
+    // Centre of the tunnel, flying east (+x) into its side wall.
+    let mut s =
+        ShipState::new(DVec3::new(0.0, 60.0, 0.0), 90f64.to_radians(), &Tuning::default(), 7);
+    s.speed = 40.0;
+    // 17 m to the wall at 40 m/s; stop before the bounce reaches the far wall.
+    let (end, impacts) = run(s, Controls::NEUTRAL, &m, 0.0, 0.8);
+    assert!(!impacts.is_empty(), "hit the wall");
+    assert!(impacts[0].from.dot(DVec3::X) > 0.999, "from {:?}", impacts[0].from);
+    let r = Tuning::default().hull_radius;
+    assert!(end.position.x.abs() <= 20.0 - r + 1e-6, "still in the tunnel: {}", end.position);
+    assert!(end.velocity().x < 0.0, "bounced back west");
+}
+
+#[test]
+fn maze_tunnel_lets_the_ship_through() {
+    let m = tunnel_map();
+    // Heading 180 faces +z, straight down the tunnel.
+    let mut s =
+        ShipState::new(DVec3::new(0.0, 60.0, -50.0), 180f64.to_radians(), &Tuning::default(), 7);
+    s.speed = 40.0;
+    let (end, impacts) = run(s, Controls::NEUTRAL, &m, 0.0, 2.0);
+    assert!(impacts.is_empty(), "{impacts:?}");
+    assert!(end.position.z > 30.0, "flew along the tunnel: {}", end.position);
 }

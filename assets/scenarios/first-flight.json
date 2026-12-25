@@ -1,5 +1,6 @@
 {
   "name": "First flight",
+  "description": "Open skies over hills and an acid lake: reach the golden beacon.",
   "map": {
     "size": [2048.0, 600.0, 2048.0],
     "edge": "wall",

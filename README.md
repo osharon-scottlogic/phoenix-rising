@@ -35,6 +35,7 @@ cd web && npm run dev            # http://localhost:5173
 
 ```sh
 cargo run -p phoenix-server          # ws://0.0.0.0:9001
+PHOENIX_SCENARIO=hollow-core cargo run -p phoenix-server   # another bundled scenario
 ```
 
 In a Codespace, make port 9001 public to get a `wss://` URL. The client's

@@ -12,11 +12,13 @@ pub mod bridge;
 pub mod camera;
 pub mod input;
 pub mod instruments;
+pub mod maze;
 pub mod net;
 pub mod origin;
 pub mod ship_model;
 pub mod spheres;
 pub mod state;
+pub mod target_hud;
 pub mod terrain;
 pub mod toon;
 
@@ -48,6 +50,7 @@ impl Plugin for GamePlugin {
                 camera::CameraPlugin,
                 instruments::InstrumentsPlugin,
                 spheres::SpheresPlugin,
+                target_hud::TargetHudPlugin,
             ));
     }
 }

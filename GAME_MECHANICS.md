@@ -20,8 +20,9 @@ A map is defined by:
 | Water height | Water surface level (or none) |
 | Water acidity | 0..1. Damage per second while submerged |
 | Water transparency | 0..1. How far you can see into water; submerged ships are harder to spot |
+| Maze (optional) | Solid rock with tunnels cut through it, filling the whole map: a grid of cubic cells, written as layers of text rows (`#` is rock, anything else open). Ships collide with the rock like any wall, and sonar cannot see through it |
 
-Terrain is procedurally generated from a seed (see `terrain-gen`).
+Terrain is procedurally generated from a seed (see `terrain-gen`). A map with a maze keeps its terrain only as the floor under the grid and does not draw it.
 
 ## 3. Ships and seats
 
@@ -85,6 +86,11 @@ Rules for all weapons:
 Players collect resources placed on the map: fuel, weapons/ammo, and repair kits.
 
 ## 9. Scenarios and goals
+
+Players pick a scenario from the list in the main menu. Bundled scenarios:
+
+- **First flight**: open terrain with an acid lake; reach the golden beacon.
+- **Hollow Core**: a zero-gravity tunnel maze: three levels of tunnels joined by vertical shafts, with dead ends; reach the glowing core.
 
 Each scenario sets a map and one goal:
 

@@ -4,12 +4,18 @@ use bevy::math::DVec3;
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 
+use phoenix_sim::flight_model::MazeGeometry;
+
 use crate::aircraft::LocalShip;
 use crate::net::Net;
 use crate::origin::WorldPos;
 
 #[derive(Component)]
 pub struct ChaseCamera;
+
+/// The camera has been moved behind the ship for this frame.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FollowShip;
 
 /// Distances in metres, first guesses.
 const BEHIND: f64 = 24.0;
@@ -33,7 +39,10 @@ impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_camera).add_systems(Update, decay_shake).add_systems(
             PostUpdate,
-            follow.after(crate::aircraft::PlaceShips).before(crate::origin::ApplyOrigin),
+            follow
+                .in_set(FollowShip)
+                .after(crate::aircraft::PlaceShips)
+                .before(crate::origin::ApplyOrigin),
         );
     }
 }
@@ -78,8 +87,12 @@ fn follow(
     let rot = ship_t.rotation.as_dquat();
 
     // Rigidly attached to the ship: the same offset and angle from the tail
-    // whatever the ship does, so the ship never moves on screen.
-    pos.0 = ship_pos.0 + rot * CAMERA_OFFSET;
+    // whatever the ship does, so the ship never moves on screen. In a maze,
+    // pull in along the boom rather than look out from inside the rock.
+    let boom = rot * CAMERA_OFFSET;
+    let reach =
+        MazeGeometry::of(&net.scenario.map).map_or(1.0, |m| clear_boom(&m, ship_pos.0, boom));
+    pos.0 = ship_pos.0 + boom * reach;
 
     // Small shake after impacts.
     let shake = (net.last_impact * 4.0).min(1.0);
@@ -90,7 +103,8 @@ fn follow(
         * camera_tilt()
         * Quat::from_euler(EulerRot::XYZ, jitter.x * 0.02, jitter.y * 0.02, 0.0);
 
-    // Underwater: murky fog, thinner with more transparent water.
+    // Underwater: murky fog, thinner with more transparent water. In a
+    // maze, a dark haze gives long tunnels some depth.
     let water = net.scenario.map.water;
     match water {
         Some(w) if pos.0.y < w.height => {
@@ -98,8 +112,28 @@ fn follow(
             fog.color = Color::srgb(0.05, 0.22, 0.3);
             fog.falloff = FogFalloff::Linear { start: 0.0, end: vis };
         }
+        _ if net.scenario.map.maze.is_some() => {
+            fog.color = Color::srgb(0.02, 0.04, 0.06);
+            fog.falloff = FogFalloff::Linear { start: 80.0, end: 520.0 };
+        }
         _ => *fog = sky_fog(),
     }
+}
+
+/// How much of the camera boom (ship to camera) is clear of rock, 0..1,
+/// keeping the camera a little off the surface.
+fn clear_boom(maze: &MazeGeometry, ship: DVec3, boom: DVec3) -> f64 {
+    const STEP: f64 = 0.5;
+    const MARGIN: f64 = 1.5;
+    let len = boom.length();
+    let steps = (len / STEP).ceil() as usize;
+    for i in 1..=steps {
+        let t = (i as f64 * STEP).min(len);
+        if maze.is_rock(ship + boom * (t / len)) {
+            return ((t - STEP - MARGIN) / len).max(0.0);
+        }
+    }
+    1.0
 }
 
 /// Decay impact shake over time.
