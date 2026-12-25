@@ -18,10 +18,14 @@
 //!   turns this motion with it ("velocity follows the nose"), and coasting
 //!   keeps it ("speed is kept").
 //! - `free`: a world-space velocity that does **not** turn with the nose.
-//!   Gravity accumulates here, bounces land here, and a drift moves all motion
-//!   here so the ship keeps its trajectory while the nose turns. Only thrust
-//!   pointed against it cancels it, so staying up under gravity takes gas with
-//!   the nose raised.
+//!   Outside a drift it is **vertical only**: gravity accumulates here, and
+//!   so does the up or down part of a bounce. Only thrust pointed against it
+//!   cancels it, so staying up under gravity takes gas with the nose raised.
+//!   A drift moves all motion here so the ship keeps its trajectory while the
+//!   nose turns; once the drift has blended back, any sideways part is gone.
+//!
+//! So, apart from gravity and drift, a ship only ever moves along its nose.
+//! There is no sideways slide.
 
 use glam::{DQuat, DVec3};
 pub use phoenix_protocol::{Controls, MapDef};
@@ -206,6 +210,32 @@ impl ShipState {
         self.free = v - fwd * self.speed;
     }
 
+    /// True while drifting or blending back afterwards: the only times motion
+    /// may point sideways from the nose.
+    pub fn sideways_allowed(&self) -> bool {
+        self.drift.active || self.drift.blend > 0.0
+    }
+
+    /// Set the total velocity without any sideways slide: the result moves
+    /// only along the nose plus straight up or down. The vertical part of `v`
+    /// is kept exactly, the horizontal part is kept only as far as it lies
+    /// along the nose's heading, and the rest is dropped.
+    pub fn set_velocity_on_nose(&mut self, v: DVec3) {
+        let fwd = self.forward();
+        let h = DVec3::new(fwd.x, 0.0, fwd.z);
+        let h_len = h.length();
+        let along = if h_len > 1e-6 {
+            // Nose speed whose horizontal part matches `v` along the heading,
+            // capped so a near-vertical nose can't turn a nudge into a rocket.
+            let lim = v.length();
+            (v.dot(h / h_len) / h_len).clamp(-lim, lim)
+        } else {
+            0.0
+        };
+        self.speed = along;
+        self.free = DVec3::new(0.0, v.y - fwd.y * along, 0.0);
+    }
+
     /// Signed speed along the nose of the total velocity.
     pub fn forward_speed(&self) -> f64 {
         self.velocity().dot(self.forward())
@@ -286,10 +316,16 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         s.drift.blend = (s.drift.blend - dt).max(0.0);
     }
 
-    // 4. Gravity, scaled by the map.
+    // 4. No sideways slide: outside a drift, free motion is vertical only.
+    if !s.sideways_allowed() {
+        s.free.x = 0.0;
+        s.free.z = 0.0;
+    }
+
+    // 5. Gravity, scaled by the map.
     s.free.y -= G * map.gravity * dt;
 
-    // 5. Thrust. Gas and brake burn fuel; coasting and drifting do not.
+    // 6. Thrust. Gas and brake burn fuel; coasting and drifting do not.
     //    Thrust pointed against the free motion also cancels it.
     if !both && s.fuel > 0.0 && (c.gas || c.brake) {
         let (dir, accel) = if c.gas { (fwd, t.thrust) } else { (-fwd, t.brake) };
@@ -310,16 +346,19 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         s.fuel = (s.fuel - t.fuel_burn * dt).max(0.0);
     }
 
-    // 6. Speed limits: top forward and reverse speed along the nose, and a
+    // 7. Speed limits: top forward and reverse speed along the nose, and a
     //    terminal speed overall.
     s.speed = s.speed.clamp(-t.max_reverse, t.max_speed);
     let total = s.velocity();
     let total_len = total.length();
     if total_len > t.max_speed {
-        s.set_velocity(total * (t.max_speed / total_len));
+        // Scale both parts so a vertical fall stays vertical.
+        let k = t.max_speed / total_len;
+        s.speed *= k;
+        s.free *= k;
     }
 
-    // 7. Water: drag and acid below the surface.
+    // 8. Water: drag and acid below the surface.
     let was_underwater = s.underwater;
     if let Some(w) = &map.water
         && s.underwater
@@ -330,10 +369,10 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         s.health -= w.acidity * t.acid_damage_per_second * dt;
     }
 
-    // 8. Move.
+    // 9. Move.
     s.position += s.velocity() * dt;
 
-    // 9. Water entry: the impact rule with a much smaller multiplier.
+    // 10. Water entry: the impact rule with a much smaller multiplier.
     if let Some(w) = &map.water {
         s.underwater = s.position.y < w.height;
         let vy = s.velocity().y;
@@ -346,7 +385,7 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         s.underwater = false;
     }
 
-    // 10. Collisions with the ground, the maze rock, the side walls and the
+    // 11. Collisions with the ground, the maze rock, the side walls and the
     //     ceiling.
     let r = t.hull_radius;
     let ground_h = env.ground.height(s.position.x, s.position.z);
@@ -418,10 +457,14 @@ fn collide(v: &mut DVec3, health: &mut f64, n: DVec3, t: &Tuning, report: &mut S
     true
 }
 
-/// A bounce throws the ship: all of its motion becomes free motion until the
-/// pilot thrusts against it. Settling just loses the motion into the surface.
+/// Hand the velocity after a contact back to the ship. Outside a drift there
+/// is no sideways slide: a bounce becomes forward or reverse speed along the
+/// nose plus an up or down kick, so the pilot keeps control at once. During a
+/// drift a bounce throws the ship along its new trajectory.
 fn apply_contact(s: &mut ShipState, v: DVec3, bounced: bool) {
-    if bounced {
+    if !s.sideways_allowed() {
+        s.set_velocity_on_nose(v);
+    } else if bounced {
         s.speed = 0.0;
         s.free = v;
     } else {
