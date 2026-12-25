@@ -12,7 +12,9 @@ test("page loads, canvas renders, no console errors", async ({ page }) => {
   await expect(page.locator("#menu")).toBeVisible({ timeout: 90_000 });
 
   await page.click("#start");
-  await expect(page.locator("#menu")).toBeHidden();
+  // Software WebGL on CI runners draws only a few frames a second, so the
+  // round trip (command -> Rust state change -> event) can take a while.
+  await expect(page.locator("#menu")).toBeHidden({ timeout: 45_000 });
   // Let a few frames render, then check the canvas has a real size and
   // isn't a single flat colour.
   await page.waitForTimeout(1500);
