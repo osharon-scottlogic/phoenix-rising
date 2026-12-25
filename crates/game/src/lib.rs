@@ -14,6 +14,7 @@ pub mod input;
 pub mod instruments;
 pub mod net;
 pub mod origin;
+pub mod spheres;
 pub mod state;
 pub mod terrain;
 
@@ -43,6 +44,7 @@ impl Plugin for GamePlugin {
                 aircraft::AircraftPlugin,
                 camera::CameraPlugin,
                 instruments::InstrumentsPlugin,
+                spheres::SpheresPlugin,
             ));
     }
 }

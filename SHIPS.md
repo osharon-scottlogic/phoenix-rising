@@ -103,6 +103,8 @@ Extends `GAME_MECHANICS.md` section 3.
 
 The Behemoth's deck must fit a landing Phoenix with margin.
 
+Length also sets **sonar range**: 10 lengths (`GAME_MECHANICS.md` section 11), from 80 m for a Pixie to 1.5 km for a Behemoth.
+
 ### `.glb` conventions
 
 - One `.glb` per ship.

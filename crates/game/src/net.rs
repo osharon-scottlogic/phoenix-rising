@@ -80,6 +80,18 @@ pub struct Net {
     pub finished: Option<Outcome>,
     /// Damage from the most recent impact, for camera shake.
     pub last_impact: f32,
+    /// Recent hits on the local ship, newest last, for the thrust sphere.
+    pub hits: Vec<Hit>,
+}
+
+/// One hit on the local ship, as the server reported it.
+#[derive(Debug, Clone, Copy)]
+pub struct Hit {
+    /// World-space unit vector from the ship towards what hit it.
+    pub from: DVec3,
+    pub damage: f64,
+    /// Seconds since the hit; the instrument ages and drops it.
+    pub age: f32,
 }
 
 impl Net {
@@ -103,6 +115,7 @@ impl Plugin for NetPlugin {
             input_tick: 0,
             finished: None,
             last_impact: 0.0,
+            hits: Vec::new(),
         })
         .add_systems(Update, restart.run_if(on_message::<RestartFlight>))
         .add_systems(
@@ -119,6 +132,7 @@ fn restart(mut net: ResMut<Net>) {
         net.link.send(ClientMsg::Restart);
     }
     net.finished = None;
+    net.hits.clear();
     // Pick up the Welcome / fresh state straight away.
     let msgs = net.link.poll();
     apply(&mut net, msgs, None);
@@ -171,8 +185,9 @@ fn apply(net: &mut Net, msgs: Vec<ServerMsg>, bridge: Option<&Bridge>) {
                 }
                 net.tracks.retain(|id, _| seen.contains(id));
             }
-            ServerMsg::Event(GameEvent::Impact { ship, damage, .. }) if Some(ship) == me => {
+            ServerMsg::Event(GameEvent::Impact { ship, damage, from, .. }) if Some(ship) == me => {
                 net.last_impact = net.last_impact.max(damage as f32);
+                net.hits.push(Hit { from: DVec3::from_array(from), damage, age: 0.0 });
             }
             ServerMsg::Event(GameEvent::Outcome(outcome)) => {
                 let (Outcome::TargetReached { ship, .. } | Outcome::Destroyed { ship }) = outcome;

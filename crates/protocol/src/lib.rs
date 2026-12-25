@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// Checked on connect. Client and server are released together, so a mismatch
 /// means a stale build and the connection is refused.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 pub type PlayerId = u32;
 pub type ShipId = u32;
@@ -152,6 +152,9 @@ pub struct ShipSnapshot {
     pub drift_cooldown: f64,
     pub underwater: bool,
     pub destroyed: bool,
+    /// World-space acceleration from the engines on the last tick, m/s².
+    /// Zero when coasting, drifting or out of fuel.
+    pub thrust: [f64; 3],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -164,7 +167,14 @@ pub enum Outcome {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum GameEvent {
-    Impact { ship: ShipId, damage: f64, water: bool },
+    /// `from` is a world-space unit vector pointing from the ship towards
+    /// whatever hit it.
+    Impact {
+        ship: ShipId,
+        damage: f64,
+        water: bool,
+        from: [f64; 3],
+    },
     Outcome(Outcome),
 }
 
