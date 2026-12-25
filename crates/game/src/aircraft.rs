@@ -7,6 +7,7 @@ use phoenix_protocol::ShipId;
 use crate::net::Net;
 use crate::origin::{WorldOrigin, WorldPos};
 use crate::ship_model::dragonfly;
+use crate::toon::{self, palette};
 
 #[derive(Component)]
 pub struct ShipVisual(pub ShipId);
@@ -47,47 +48,22 @@ fn load_assets(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let model = dragonfly();
-    let hull_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.72, 0.76, 0.82),
-        metallic: 0.3,
-        perceptual_roughness: 0.55,
-        ..default()
-    });
-    // The `paint` slot. Per-player tint comes later (SHIPS.md section 8).
-    let paint_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.71, 0.48, 1.0),
-        metallic: 0.2,
-        perceptual_roughness: 0.5,
-        ..default()
-    });
-    let cockpit_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.37, 0.9, 1.0),
-        emissive: LinearRgba::rgb(0.4, 2.4, 3.0),
-        perceptual_roughness: 0.15,
-        ..default()
-    });
-    let glow_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.63, 0.28),
-        emissive: LinearRgba::rgb(4.0, 1.6, 0.3),
-        unlit: true,
-        ..default()
-    });
-    commands.insert_resource(ShipAssets {
-        parts: vec![
-            (meshes.add(model.hull), hull_mat),
-            (meshes.add(model.paint), paint_mat),
-            (meshes.add(model.cockpit), cockpit_mat),
-            (meshes.add(model.glow), glow_mat),
-        ],
-        exhausts: model.exhausts,
-        flame: meshes.add(Cone::new(0.16, 1.4)),
-        flame_mat: materials.add(StandardMaterial {
-            base_color: Color::srgb(1.0, 0.7, 0.2),
-            emissive: LinearRgba::rgb(8.0, 3.0, 0.5),
-            unlit: true,
-            ..default()
-        }),
-    });
+    // Flat colours with banded light painted on from above and to the left,
+    // in the ship's own frame (it moves with the ship, like cel shading).
+    let light = Vec3::new(-0.45, 0.85, -0.3).normalize();
+    let mut part = |mesh: Mesh, colour: Color| {
+        (meshes.add(toon::bake_bands(mesh, light)), materials.add(toon::flat(colour)))
+    };
+    let parts = vec![
+        part(model.hull, palette::HULL),
+        // The `paint` slot. Per-player tint comes later (SHIPS.md section 8).
+        part(model.paint, palette::LILAC),
+        part(model.cockpit, palette::CANOPY),
+        part(model.glow, palette::FLAME),
+    ];
+    let (flame, flame_mat) =
+        part(Cone::new(0.16, 1.4).mesh().resolution(6).build(), palette::FLAME);
+    commands.insert_resource(ShipAssets { parts, exhausts: model.exhausts, flame, flame_mat });
 }
 
 /// Spawn a visual for every ship the server reports; remove the rest.

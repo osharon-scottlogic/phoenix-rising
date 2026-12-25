@@ -18,6 +18,7 @@ pub mod ship_model;
 pub mod spheres;
 pub mod state;
 pub mod terrain;
+pub mod toon;
 
 pub use bevy;
 
@@ -35,8 +36,9 @@ impl Plugin for GamePlugin {
         app.insert_resource(self.bridge.clone())
             .insert_resource(self.settings.clone())
             .insert_resource(Time::<Fixed>::from_hz(phoenix_sim::TICK_HZ as f64))
-            .insert_resource(ClearColor(Color::srgb(0.53, 0.72, 0.92)))
+            .insert_resource(ClearColor(toon::palette::SKY))
             .add_plugins((
+                toon::ToonPlugin,
                 state::StatePlugin,
                 origin::OriginPlugin,
                 input::InputPlugin,

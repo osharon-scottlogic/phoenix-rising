@@ -7,6 +7,7 @@ use phoenix_terrain_gen::Terrain;
 
 use crate::net::Net;
 use crate::state::AppState;
+use crate::toon::{INK, PANEL_BORDER, PANEL_RADIUS, palette, panel};
 
 #[derive(Component)]
 struct Hud;
@@ -46,21 +47,29 @@ fn spawn_hud(mut commands: Commands) {
                 HudReadout,
                 Text::new(""),
                 font.clone(),
-                TextColor(Color::srgb(0.85, 1.0, 0.85)),
+                TextColor(INK),
                 Node {
                     padding: UiRect::all(px(10)),
                     align_self: AlignSelf::FlexStart,
+                    border: UiRect::all(px(PANEL_BORDER)),
+                    border_radius: BorderRadius::all(px(PANEL_RADIUS)),
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
+                panel(palette::YELLOW),
             ));
             p.spawn((
                 HudTarget,
                 Text::new(""),
                 font,
-                TextColor(Color::srgb(1.0, 0.9, 0.4)),
-                Node { padding: UiRect::all(px(10)), align_self: AlignSelf::Center, ..default() },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.35)),
+                TextColor(Color::WHITE),
+                Node {
+                    padding: UiRect::all(px(10)),
+                    align_self: AlignSelf::Center,
+                    border: UiRect::all(px(PANEL_BORDER)),
+                    border_radius: BorderRadius::all(px(PANEL_RADIUS)),
+                    ..default()
+                },
+                panel(palette::PINK),
             ));
         });
 }

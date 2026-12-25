@@ -1,4 +1,4 @@
-//! Chase camera behind the local ship, with underwater fog.
+//! Chase camera behind the local ship, with ink outlines and underwater fog.
 
 use bevy::math::DVec3;
 use bevy::pbr::{DistanceFog, FogFalloff};
@@ -15,6 +15,7 @@ pub struct ChaseCamera;
 const BEHIND: f64 = 24.0;
 const ABOVE: f64 = 7.0;
 const LOOK_AHEAD: f64 = 30.0;
+const NEAR: f32 = 0.1;
 
 /// Camera position in the ship's own frame (the ship faces -Z).
 const CAMERA_OFFSET: DVec3 = DVec3::new(0.0, ABOVE, BEHIND);
@@ -40,12 +41,13 @@ impl Plugin for CameraPlugin {
 fn spawn_camera(mut commands: Commands, net: Res<Net>) {
     let spawn = DVec3::new(net.scenario.spawn[0], 120.0, net.scenario.spawn[1] + 60.0);
     commands.spawn((
-        Camera3d::default(),
         Projection::Perspective(PerspectiveProjection {
             fov: 70f32.to_radians(),
+            near: NEAR,
             far: 6000.0,
             ..default()
         }),
+        crate::toon::outlined_camera(NEAR),
         ChaseCamera,
         WorldPos(spawn),
         Transform::default(),
@@ -55,10 +57,12 @@ fn spawn_camera(mut commands: Commands, net: Res<Net>) {
     ));
 }
 
+/// Above water there is no fog: the flat-colour look has no haze. The
+/// component stays so the underwater fog can switch on.
 fn sky_fog() -> DistanceFog {
     DistanceFog {
-        color: Color::srgb(0.62, 0.76, 0.92),
-        falloff: FogFalloff::Linear { start: 900.0, end: 2600.0 },
+        color: Color::NONE,
+        falloff: FogFalloff::Linear { start: 1.0e6, end: 2.0e6 },
         ..default()
     }
 }

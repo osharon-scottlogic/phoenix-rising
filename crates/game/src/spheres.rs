@@ -25,6 +25,7 @@ use phoenix_sim::{TerrainGround, terrain_gen::Terrain};
 
 use crate::net::Net;
 use crate::state::AppState;
+use crate::toon;
 
 /// Gizmos drawn only by the sphere cameras.
 #[derive(Default, Reflect, GizmoConfigGroup)]
@@ -103,6 +104,9 @@ fn setup(mut commands: Commands, mut store: ResMut<GizmoConfigStore>) {
             Projection::Perspective(PerspectiveProjection { fov: 40f32.to_radians(), ..default() }),
             Transform::from_translation(centre + EYE).looking_at(centre, Vec3::Y),
             RenderLayers::layer(LAYER),
+            // Must match the main camera: cameras on one window share a depth
+            // buffer, and WebGL2 can't read a multisampled one.
+            Msaa::Off,
         ));
     }
 
@@ -126,16 +130,34 @@ fn setup(mut commands: Commands, mut store: ResMut<GizmoConfigStore>) {
                         position_type: PositionType::Absolute,
                         bottom: px(MARGIN),
                         border_radius: BorderRadius::MAX,
+                        border: UiRect::all(px(toon::PANEL_BORDER + 1.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.02, 0.05, 0.08, 0.55)),
+                    // Dark glass, so the instrument lines stay readable,
+                    // framed in the HUD colours.
+                    BackgroundColor(toon::INK.with_alpha(0.85)),
+                    BorderColor::all(match side {
+                        Side::Thrust => toon::palette::BLUE,
+                        Side::Sonar => toon::palette::MINT,
+                    }),
                 ));
                 p.spawn((
                     Label(side),
                     Text::new(""),
                     font.clone(),
-                    TextColor(Color::srgb(0.85, 1.0, 0.85)),
-                    Node { position_type: PositionType::Absolute, ..default() },
+                    TextColor(toon::INK),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        padding: UiRect::axes(px(6), px(2)),
+                        border: UiRect::all(px(2)),
+                        border_radius: BorderRadius::all(px(4)),
+                        ..default()
+                    },
+                    BackgroundColor(match side {
+                        Side::Thrust => toon::palette::BLUE,
+                        Side::Sonar => toon::palette::MINT,
+                    }),
+                    BorderColor::all(toon::INK),
                 ));
             }
         });

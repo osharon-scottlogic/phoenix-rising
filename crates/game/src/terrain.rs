@@ -1,11 +1,11 @@
-//! Terrain, water, walls, target and lighting.
+//! Terrain, water, walls and target.
 //!
 //! Chunks are generated a few per frame (time-sliced) while the app is in
 //! `Loading`, from the same `terrain-gen` the server collides against.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::math::DVec3;
-use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 use phoenix_protocol::Goal;
 use phoenix_terrain_gen::{Chunk, Terrain};
@@ -14,6 +14,7 @@ use crate::bridge::{Bridge, ShellEvent};
 use crate::net::Net;
 use crate::origin::WorldPos;
 use crate::state::AppState;
+use crate::toon::{self, palette};
 
 /// Cells per chunk side. With 8 m cells a chunk is 256 m across.
 const CHUNK_CELLS: u32 = 32;
@@ -82,24 +83,13 @@ fn setup_world(
         terrain,
         total: pending.len(),
         pending,
-        material: materials.add(StandardMaterial {
-            base_color: Color::WHITE,
-            perceptual_roughness: 0.95,
-            ..default()
-        }),
+        // Colours and light are baked into the vertices.
+        material: materials.add(toon::flat(Color::WHITE)),
         water_level,
     });
 
-    // Sun and sky light.
-    commands.spawn((
-        DirectionalLight { illuminance: 12_000.0, shadow_maps_enabled: false, ..default() },
-        Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, 0.6, -0.9, 0.0)),
-    ));
-    commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb(0.75, 0.85, 1.0),
-        brightness: 900.0,
-        ..default()
-    });
+    // No lights: everything is unlit, with light baked into face colours
+    // (see `toon`).
 
     // Water: one big translucent sheet.
     if let Some(w) = map.water {
@@ -108,12 +98,10 @@ fn setup_world(
             WaterSurface,
             Mesh3d(meshes.add(Plane3d::default().mesh().size(extent, extent))),
             MeshMaterial3d(materials.add(StandardMaterial {
-                base_color: Color::srgba(0.1, 0.35, 0.5, 1.0 - 0.6 * w.transparency as f32),
-                perceptual_roughness: 0.15,
-                metallic: 0.1,
+                base_color: palette::WATER.with_alpha(1.0 - 0.5 * w.transparency as f32),
                 alpha_mode: AlphaMode::Blend,
                 cull_mode: None,
-                ..default()
+                ..toon::flat(palette::WATER)
             })),
             WorldPos(DVec3::new(0.0, w.height, 0.0)),
             Transform::default(),
@@ -166,27 +154,27 @@ fn setup_world(
             ));
     }
 
-    // Target: a glowing sphere with a beacon reaching to the sky.
+    // Target: a bright low-poly ball with a beacon reaching to the sky.
     let Goal::ReachTarget { radius, .. } = net.scenario.goal;
-    let glow = materials.add(StandardMaterial {
-        base_color: Color::srgba(1.0, 0.85, 0.2, 0.55),
-        emissive: LinearRgba::rgb(6.0, 4.0, 0.6),
-        alpha_mode: AlphaMode::Blend,
-        unlit: true,
-        ..default()
-    });
+    let glow = materials.add(toon::flat(palette::YELLOW));
     let beacon_h = (map.size[1] - net.target.y).max(10.0) as f32;
     commands
         .spawn((
             TargetMarker,
-            Mesh3d(meshes.add(Sphere::new(radius as f32))),
+            Mesh3d(meshes.add(toon::bake_bands(
+                Sphere::new(radius as f32).mesh().ico(1).expect("small ico sphere"),
+                toon::sun(),
+            ))),
             MeshMaterial3d(glow.clone()),
             WorldPos(net.target),
             Transform::default(),
             Visibility::default(),
         ))
         .with_child((
-            Mesh3d(meshes.add(Cylinder::new(1.5, beacon_h))),
+            Mesh3d(meshes.add(toon::bake_bands(
+                Cylinder::new(1.5, beacon_h).mesh().resolution(6).build(),
+                toon::sun(),
+            ))),
             MeshMaterial3d(glow),
             Transform::from_xyz(0.0, beacon_h / 2.0, 0.0),
         ));
@@ -202,7 +190,7 @@ fn build_chunks(
     for _ in 0..CHUNKS_PER_FRAME {
         let Some((cx, cz)) = queue.pending.pop() else { break };
         let chunk = queue.terrain.chunk(cx, cz, CHUNK_CELLS);
-        let mesh = chunk_mesh(&queue.terrain, &chunk, queue.water_level);
+        let mesh = chunk_mesh(&chunk, queue.water_level, queue.terrain.params.amplitude);
         commands.spawn((
             TerrainChunk,
             Mesh3d(meshes.add(mesh)),
@@ -218,8 +206,6 @@ fn build_chunks(
     }
 }
 
-/// Two triangles per cell, split along the (x+1, z)-(x, z+1) diagonal to
-/// match `Terrain::height_at`. Vertices are relative to the chunk origin.
 /// Metres between the lines of the net drawn on the map walls.
 const WALL_NET_SPACING: f32 = 32.0;
 
@@ -246,64 +232,59 @@ fn grid_lines(size: Vec2, spacing: f32) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
 }
 
-fn chunk_mesh(terrain: &Terrain, chunk: &Chunk, water_level: f64) -> Mesh {
-    let side = chunk.side();
+/// Two triangles per cell, split along the (x+1, z)-(x, z+1) diagonal to
+/// match `Terrain::height_at`. Vertices are relative to the chunk origin.
+/// Faces don't share vertices, so each can have its own flat colour.
+fn chunk_mesh(chunk: &Chunk, water_level: f64, amplitude: f64) -> Mesh {
     let s = chunk.cell_size;
-    let mut positions = Vec::with_capacity(side * side);
-    let mut normals = Vec::with_capacity(side * side);
-    let mut colors = Vec::with_capacity(side * side);
-    let base_ix = chunk.cx as i64 * chunk.cells as i64;
-    let base_iz = chunk.cz as i64 * chunk.cells as i64;
-    let amplitude = terrain.params.amplitude;
-    for iz in 0..side {
-        for ix in 0..side {
-            let h = chunk.height(ix, iz);
-            positions.push([(ix as f64 * s) as f32, h as f32, (iz as f64 * s) as f32]);
-            // Smooth normal from neighbouring samples (may lie in other chunks).
-            let gx = base_ix + ix as i64;
-            let gz = base_iz + iz as i64;
-            let dx = terrain.sample(gx + 1, gz) - terrain.sample(gx - 1, gz);
-            let dz = terrain.sample(gx, gz + 1) - terrain.sample(gx, gz - 1);
-            let n = Vec3::new(-dx as f32, (2.0 * s) as f32, -dz as f32).normalize();
-            normals.push(n.to_array());
-            colors.push(ground_colour(h, n.y, water_level, amplitude));
-        }
-    }
-    let mut indices = Vec::with_capacity(chunk.cells as usize * chunk.cells as usize * 6);
-    let side_u = side as u32;
-    for iz in 0..chunk.cells {
-        for ix in 0..chunk.cells {
-            let a = iz * side_u + ix;
-            let b = a + 1;
-            let c = a + side_u;
-            let d = c + 1;
+    let at = |ix: usize, iz: usize| {
+        Vec3::new((ix as f64 * s) as f32, chunk.height(ix, iz) as f32, (iz as f64 * s) as f32)
+    };
+    let tris = chunk.cells as usize * chunk.cells as usize * 2;
+    let mut positions = Vec::with_capacity(tris * 3);
+    let mut normals = Vec::with_capacity(tris * 3);
+    let mut colors = Vec::with_capacity(tris * 3);
+    let light = toon::sun();
+    for iz in 0..chunk.cells as usize {
+        for ix in 0..chunk.cells as usize {
+            let (a, b, c, d) = (at(ix, iz), at(ix + 1, iz), at(ix, iz + 1), at(ix + 1, iz + 1));
             // Counter-clockwise seen from above (+Y).
-            indices.extend_from_slice(&[a, c, b, b, c, d]);
+            for [p, q, r] in [[a, c, b], [b, c, d]] {
+                // Every face is one flat colour: its ground type, lit by one
+                // of three hard bands.
+                let n = (q - p).cross(r - p).normalize();
+                let centre = (p + q + r) / 3.0;
+                let base =
+                    LinearRgba::from(ground_colour(centre.y as f64, n.y, water_level, amplitude));
+                let k = toon::band(n, light);
+                let colour = [base.red * k, base.green * k, base.blue * k, 1.0];
+                for v in [p, q, r] {
+                    positions.push(v.to_array());
+                    normals.push(n.to_array());
+                    colors.push(colour);
+                }
+            }
         }
     }
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U32(indices))
 }
 
-fn ground_colour(h: f64, up: f32, water: f64, amplitude: f64) -> [f32; 4] {
+fn ground_colour(h: f64, up: f32, water: f64, amplitude: f64) -> Color {
     let rel = (h / amplitude) as f32;
-    let c = if h < water + 3.0 {
-        [0.76, 0.70, 0.50] // sand / lake bed
+    if h < water + 3.0 {
+        palette::SAND // beach / lake bed
     } else if up < 0.75 {
-        [0.42, 0.38, 0.34] // steep rock
+        if rel > 0.45 { palette::HIGH_ROCK } else { palette::ROCK }
     } else if rel > 0.72 {
-        [0.92, 0.94, 0.97] // snow
+        palette::SNOW
     } else if rel > 0.45 {
-        [0.36, 0.42, 0.26] // high grass
+        palette::HIGH_GRASS
     } else {
-        [0.28, 0.50, 0.22] // meadow
-    };
-    // Linear colour for the vertex attribute.
-    let lin = |v: f32| v.powf(2.2);
-    [lin(c[0]), lin(c[1]), lin(c[2]), 1.0]
+        palette::MEADOW
+    }
 }
 
 fn pulse_target(time: Res<Time>, mut q: Query<&mut Transform, With<TargetMarker>>) {
