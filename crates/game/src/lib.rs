@@ -14,6 +14,7 @@ pub mod input;
 pub mod instruments;
 pub mod net;
 pub mod origin;
+pub mod ship_model;
 pub mod spheres;
 pub mod state;
 pub mod terrain;
