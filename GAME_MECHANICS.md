@@ -1,0 +1,118 @@
+# Phoenix Rising: Game Mechanics
+
+Status: agreed design, no code yet. Companion to `ARCHITECTURE.md`. Numbers (speeds, damage, cooldowns) are deliberately left open and will be tuned in play.
+
+## 1. Principles
+
+- **The server decides everything.** Every rule below runs in the authoritative simulation (`sim` / `flight-model`), never only on the client. Anything purely visual is a setting, not a rule.
+- **Maps and scenarios are data, not code.** A scenario is a map plus a goal, described in a data file.
+- **One rule, many feels.** The flight model is the same everywhere; map parameters (gravity, water, edges) change how it plays.
+
+## 2. Maps
+
+A map is defined by:
+
+| Parameter | Meaning |
+|---|---|
+| Size (x, y, z) | Playable volume. Height (y) acts as the ceiling |
+| Edge behaviour | Wall, wrap to the opposite side, or lose thrust. **First build: wall** |
+| Gravity | 0..1. 0 is pure space, 1 is full gravity |
+| Water height | Water surface level (or none) |
+| Water acidity | 0..1. Damage per second while submerged |
+| Water transparency | 0..1. How far you can see into water; submerged ships are harder to spot |
+
+Terrain is procedurally generated from a seed (see `terrain-gen`).
+
+## 3. Ships and seats
+
+- A ship has one or more **seats**. A player controls a seat, never a ship directly.
+- **Pilot seat**: flies the ship and uses the main weapons.
+- **Gunner seat** (multi-crew ships only): controls one turret, seen through the turret's own camera. Up/down/left/right aim the turret; gas and brake do nothing.
+- The **12-player limit counts people**, not ships.
+- Seats exist in the protocol and simulation from the first build, even though the first ship has only a pilot seat. Adding them later would mean reworking the protocol.
+
+## 4. Flight model
+
+- **Inputs (pilot)**: pitch (nose up/down), roll (left/right), gas, brake, fire, switch weapon (cycle), number keys (select a weapon directly), pause (single-player only).
+- **No yaw.** Turning is bank and pull. Roll is fast and turns are tight, so it feels arcade rather than sim.
+- **Velocity follows the nose.** Turning the nose turns the motion with it, except during drift.
+- **Speed is kept.** Releasing gas and brake keeps the current speed. Gas accelerates forward; brake decelerates, can bring the ship to a standstill, and can push it into reverse.
+- **Gravity is real**, scaled by the map's gravity value. Only gas fights it, so staying in the air on a gravity 1 map means constant thrust. No lift or stall model.
+- **Fuel.** Gas and brake burn fuel. Coasting does not. An empty tank means no thrust, so the ship falls under gravity.
+- **Weight.** Carried fuel and ammo add weight, which reduces manoeuvrability.
+- **Speed limit.** There is a top forward and top reverse speed. Approaching the limit, navigation becomes jittery and less accurate (applied by the server). The client may also blur the view, with blur strength as a setting.
+- **Map edge**: wall (first build).
+
+## 5. Drift
+
+- Holding **gas and brake together** drifts: the ship keeps its trajectory while the nose turns freely.
+- Drift lasts **as long as both are held**. Gravity keeps acting, which limits how long it is useful.
+- On release, velocity **blends back** to the nose direction over a short time (kinder to netcode than snapping).
+- A **cooldown** follows each drift. Speed is kept.
+
+## 6. Damage and health
+
+- A single **health bar** (shown as shield) takes every kind of damage: weapons, collisions, acid. It can be repaired with repair kits.
+- **Collisions** (terrain, walls, other ships): damage depends on the speed into the surface (speed times angle), from a small scratch to a total loss. What survives bounces back with equal force (velocity reflected off the surface).
+- **Water entry** uses the same rule with a much smaller damage multiplier. Ships can fly underwater, where water adds drag and acidity deals damage per second.
+
+## 7. Weapons and items
+
+Weapons are selected with the number keys or the cycle button and used with fire. **First build: bullets only.** Everything else is backlog.
+
+| Weapon | Behaviour | Limited by |
+|---|---|---|
+| Bullets | Fast projectiles | Ammo |
+| Missiles | Slower, heavier damage. Variants: unguided, heat-seeking, guided | Ammo |
+| Cannon | Fast, heavy damage, causes recoil | Ammo |
+| Laser | Immediate effect, but must be held on target for longer | Battery |
+| Tractor beam | Pulls targets | Battery (shared with laser) |
+| Cloak | Hides the ship. You can fire while cloaked; taking damage breaks the cloak | Battery |
+| Mines (explosive) | Dropped behind the ship | Ammo |
+| Mines (disruptor) | Disrupt a ship's thrust: throw it in a random direction or stop it entirely | Ammo |
+| Fuel dump | Releases fuel that can then be exploded | Fuel |
+| Repair kit | Restores health. Selected and used like a weapon, so healing means putting guns away | Kits carried |
+
+Rules for all weapons:
+
+- **Projectiles obey the map**: terrain stops them, water slows them, gravity applies.
+- **Mines obey gravity**: on a gravity 0 map they stay where dropped; with gravity they fall, becoming bombs.
+- The **battery** recharges over time.
+- **Cloak and the network**: while a ship is cloaked, the server does not send its position to other players, so a modified client cannot reveal it. Its bullets are still visible and give its position away.
+
+## 8. Pickups
+
+Players collect resources placed on the map: fuel, weapons/ammo, and repair kits.
+
+## 9. Scenarios and goals
+
+Each scenario sets a map and one goal:
+
+- **Reach a target** on the map. **First playable scenario** (single-player, no bots).
+- **Laps** around a course.
+- **Last one standing** (no respawn).
+- **Most kills in a time limit** (with respawn). First multiplayer scenario.
+- Single-player goals such as **destroy a specific enemy** or **survive for a set time**.
+
+Respawn (kills mode): at a random point away from enemies, after about 3 s, with the starting loadout. **Kill credit** goes to the last player who damaged you within about 5 s, including when you then crash or die in acid.
+
+## 10. Single-player and bots
+
+- Single-player runs on the same server code (see `ARCHITECTURE.md` section 10).
+- Enemies are **bots** that send the same per-seat controls as players. The same bots drive the headless server test (`ARCHITECTURE.md` section 12).
+
+## 11. Build order
+
+1. **Walking skeleton**: one pilot-seat ship over generated terrain with gravity, fuel, drift, speed limit with jitter, collision damage and bounce, water, walled edge. Goal: reach a target.
+2. Bullets, ammo, health, then **kills mode** in multiplayer with respawn and kill credit.
+3. Bots for single-player.
+4. Further weapons, pickups, weight, multi-crew ships and other scenarios, one at a time.
+
+## 12. Open questions
+
+- **Drift on gravity 0 maps** has nothing limiting it, so it becomes permanent free flight there. Accept, or cap its duration?
+- **Semi-auto aim** (the ship steers toward a crosshair): deferred. If it aims better than manual flight, it needs balancing before multiplayer.
+- **Numbers**: speeds, acceleration, roll rate, fuel burn, damage multipliers, drift cooldown, battery drain and recharge.
+- **Starting loadout** per scenario, and how pickups respawn.
+- **Turret limits**: how far each turret can rotate, and whether gunners share the ship's ammo.
+- **Other edge behaviours** (wrap, lose thrust): exact rules.
