@@ -1,0 +1,139 @@
+// Thin shell: page, menus, settings, loading screen. All game state lives in
+// Rust; this file sends commands and renders the events Rust reports.
+
+import init, { on_event, protocol_version, send_command, start } from "./wasm/phoenix_web.js";
+import { loadSettings, saveSettings, type Settings } from "./settings";
+
+type GameEvent =
+  | { type: "state"; state: "loading" | "menu" | "flying" | "paused" }
+  | { type: "loading_progress"; fraction: number }
+  | { type: "target_reached"; seconds: number }
+  | { type: "destroyed" }
+  | { type: "input_captured"; captured: boolean }
+  | { type: "error"; message: string };
+
+type Command =
+  | { type: "start_flight" }
+  | { type: "pause" }
+  | { type: "resume" }
+  | { type: "restart" }
+  | { type: "quit_to_menu" }
+  | { type: "join_server"; url: string }
+  | { type: "update_settings"; settings: Settings };
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => {
+  const el = document.querySelector<T>(sel);
+  if (!el) throw new Error(`missing element ${sel}`);
+  return el;
+};
+
+const canvas = $<HTMLCanvasElement>("#phoenix");
+const screens = { loading: $("#loading"), menu: $("#menu"), paused: $("#paused"), outcome: $("#outcome") };
+let state: string = "loading";
+let captured = true;
+
+function send(c: Command): void {
+  send_command(JSON.stringify(c));
+}
+
+function show(which: keyof typeof screens | null): void {
+  for (const [name, el] of Object.entries(screens)) el.classList.toggle("hidden", name !== which);
+}
+
+function refreshChrome(): void {
+  const flying = state === "flying";
+  $("#pause-button").classList.toggle("hidden", !flying);
+  $("#hint").classList.toggle("hidden", !flying || captured || !screens.outcome.classList.contains("hidden"));
+}
+
+let toastTimer: number | undefined;
+function toast(message: string): void {
+  const el = $("#toast");
+  el.textContent = message;
+  el.classList.remove("hidden");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el.classList.add("hidden"), 6000);
+}
+
+function focusGame(): void {
+  canvas.focus();
+}
+
+function handle(e: GameEvent): void {
+  switch (e.type) {
+    case "state":
+      state = e.state;
+      if (e.state === "menu") show("menu");
+      else if (e.state === "paused") show("paused");
+      else if (e.state === "flying") {
+        show(null);
+        focusGame();
+      } else show("loading");
+      break;
+    case "loading_progress":
+      $("#loading-text").textContent = `Generating terrain… ${Math.round(e.fraction * 100)}%`;
+      $("#loading-bar").style.width = `${e.fraction * 100}%`;
+      break;
+    case "target_reached":
+      $("#outcome-title").textContent = "Target reached!";
+      $("#outcome-text").textContent = `You made it in ${e.seconds.toFixed(1)} seconds.`;
+      show("outcome");
+      break;
+    case "destroyed":
+      $("#outcome-title").textContent = "Ship destroyed";
+      $("#outcome-text").textContent = "Mind the ground, the walls and the acid lake.";
+      show("outcome");
+      break;
+    case "input_captured":
+      captured = e.captured;
+      break;
+    case "error":
+      toast(e.message);
+      break;
+  }
+  refreshChrome();
+}
+
+function wireUi(settings: Settings): void {
+  $("#start").addEventListener("click", () => send({ type: "start_flight" }));
+  $("#resume").addEventListener("click", () => send({ type: "resume" }));
+  $("#pause-button").addEventListener("click", () => send({ type: "pause" }));
+  document.querySelectorAll(".restart").forEach((b) =>
+    b.addEventListener("click", () => {
+      show(null);
+      send({ type: "restart" });
+      focusGame();
+    }),
+  );
+  document.querySelectorAll(".quit").forEach((b) => b.addEventListener("click", () => send({ type: "quit_to_menu" })));
+  $<HTMLFormElement>("#join").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    send({ type: "join_server", url: $<HTMLInputElement>("#join-url").value });
+  });
+
+  const invert = $<HTMLInputElement>("#invert-pitch");
+  const blur = $<HTMLInputElement>("#speed-blur");
+  invert.checked = settings.invert_pitch;
+  blur.value = String(settings.speed_blur);
+  const update = () => {
+    const next: Settings = { invert_pitch: invert.checked, speed_blur: Number(blur.value) };
+    saveSettings(next);
+    send({ type: "update_settings", settings: next });
+  };
+  invert.addEventListener("change", update);
+  blur.addEventListener("change", update);
+  $("#about").textContent = `Protocol v${protocol_version()}`;
+}
+
+async function main(): Promise<void> {
+  await init();
+  const settings = loadSettings();
+  on_event((json: string) => handle(JSON.parse(json) as GameEvent));
+  wireUi(settings);
+  start("#phoenix", JSON.stringify(settings));
+}
+
+main().catch((err: unknown) => {
+  console.error(err);
+  $("#loading-text").textContent = `Failed to start: ${String(err)}`;
+});

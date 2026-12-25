@@ -1,0 +1,17 @@
+[package]
+name = "phoenix-web"
+description = "WASM entry point and the JS-facing command/event API. The only crate that knows JavaScript exists."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+phoenix-game.workspace = true
+phoenix-protocol.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["console"] }

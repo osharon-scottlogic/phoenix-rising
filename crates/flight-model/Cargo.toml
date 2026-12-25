@@ -1,0 +1,10 @@
+[package]
+name = "phoenix-flight-model"
+description = "The flight model as a pure function: step(state, controls, env, dt) -> state. No Bevy, no I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam.workspace = true
+phoenix-protocol.workspace = true

@@ -1,0 +1,96 @@
+//! App state. Rust is the single source of truth; the shell only renders what
+//! it is told through [`ShellEvent::State`].
+
+use bevy::prelude::*;
+
+use crate::bridge::{Bridge, Command, Settings, ShellEvent};
+
+#[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum AppState {
+    #[default]
+    Loading,
+    Menu,
+    Flying,
+    /// Single-player only.
+    Paused,
+}
+
+impl AppState {
+    fn name(self) -> &'static str {
+        match self {
+            AppState::Loading => "loading",
+            AppState::Menu => "menu",
+            AppState::Flying => "flying",
+            AppState::Paused => "paused",
+        }
+    }
+}
+
+/// Fired when a flight should (re)start from the spawn point.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct RestartFlight;
+
+pub struct StatePlugin;
+
+impl Plugin for StatePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_state::<AppState>()
+            .add_message::<RestartFlight>()
+            .add_systems(PreUpdate, handle_commands)
+            .add_systems(Update, (report_state, pause_key));
+    }
+}
+
+fn handle_commands(
+    bridge: Res<Bridge>,
+    state: Res<State<AppState>>,
+    mut next: ResMut<NextState<AppState>>,
+    mut settings: ResMut<Settings>,
+    mut restart: MessageWriter<RestartFlight>,
+) {
+    for command in bridge.take_commands() {
+        let now = *state.get();
+        match command {
+            Command::StartFlight if now == AppState::Menu => {
+                restart.write(RestartFlight);
+                next.set(AppState::Flying);
+            }
+            Command::Pause if now == AppState::Flying => next.set(AppState::Paused),
+            Command::Resume if now == AppState::Paused => next.set(AppState::Flying),
+            Command::Restart if matches!(now, AppState::Flying | AppState::Paused) => {
+                restart.write(RestartFlight);
+                next.set(AppState::Flying);
+            }
+            Command::QuitToMenu if matches!(now, AppState::Flying | AppState::Paused) => {
+                next.set(AppState::Menu);
+            }
+            Command::JoinServer { url } => bridge.emit(ShellEvent::Error {
+                message: format!(
+                    "Joining {url} isn't available yet: multiplayer arrives in the next milestone."
+                ),
+            }),
+            Command::UpdateSettings { settings: s } => *settings = s,
+            _ => {}
+        }
+    }
+}
+
+fn report_state(state: Res<State<AppState>>, bridge: Res<Bridge>) {
+    if state.is_changed() {
+        bridge.emit(ShellEvent::State { state: state.get().name().into() });
+    }
+}
+
+fn pause_key(
+    keys: Res<ButtonInput<KeyCode>>,
+    state: Res<State<AppState>>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if keys.just_pressed(KeyCode::KeyP) {
+        match state.get() {
+            AppState::Flying => next.set(AppState::Paused),
+            AppState::Paused => next.set(AppState::Flying),
+            _ => {}
+        }
+    }
+}

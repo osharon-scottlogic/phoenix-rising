@@ -1,0 +1,9 @@
+[package]
+name = "phoenix-terrain-gen"
+description = "Deterministic terrain generation from a seed. Pure Rust: no Bevy, no I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+phoenix-protocol.workspace = true

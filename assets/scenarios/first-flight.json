@@ -1,0 +1,14 @@
+{
+  "name": "First flight",
+  "map": {
+    "size": [2048.0, 600.0, 2048.0],
+    "edge": "wall",
+    "gravity": 0.7,
+    "water": { "height": 38.0, "acidity": 0.3, "transparency": 0.4 },
+    "terrain": { "seed": 1337, "cell_size": 8.0, "amplitude": 260.0, "feature_size": 700.0 }
+  },
+  "goal": { "type": "reach_target", "x": 250.0, "z": -750.0, "y": null, "hover": 40.0, "radius": 25.0 },
+  "spawn": [0.0, 800.0, 60.0],
+  "spawn_heading_deg": 0.0,
+  "spawn_speed": 40.0
+}

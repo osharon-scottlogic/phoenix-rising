@@ -1,0 +1,11 @@
+[package]
+name = "phoenix-server"
+description = "Headless native server: hosts the simulation behind a WebSocket listener."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+phoenix-sim.workspace = true
+phoenix-protocol.workspace = true
+tungstenite.workspace = true
