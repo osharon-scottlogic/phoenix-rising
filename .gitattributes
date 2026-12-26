@@ -1,8 +1,11 @@
-# Large binaries go through Git LFS (ARCHITECTURE.md section 2).
-godot/assets/**/*.glb filter=lfs diff=lfs merge=lfs -text
-godot/assets/**/*.png filter=lfs diff=lfs merge=lfs -text
-godot/assets/**/*.jpg filter=lfs diff=lfs merge=lfs -text
-godot/assets/**/*.exr filter=lfs diff=lfs merge=lfs -text
-godot/assets/**/*.hdr filter=lfs diff=lfs merge=lfs -text
-godot/assets/**/*.ogg filter=lfs diff=lfs merge=lfs -text
-godot/assets/**/*.wav filter=lfs diff=lfs merge=lfs -text
+# Large binaries are meant to go through Git LFS (ARCHITECTURE.md section 2),
+# but the cloud sessions that build this project can't reach lfs.github.com
+# yet. Until they can, the few binaries we have are committed directly; keep
+# each under 10 MB. Re-enable these lines (and migrate) once LFS is reachable:
+# godot/assets/**/*.glb filter=lfs diff=lfs merge=lfs -text
+# godot/assets/**/*.png filter=lfs diff=lfs merge=lfs -text
+# godot/assets/**/*.exr filter=lfs diff=lfs merge=lfs -text
+# godot/assets/**/*.hdr filter=lfs diff=lfs merge=lfs -text
+# godot/assets/**/*.ogg filter=lfs diff=lfs merge=lfs -text
+*.glb binary
+*.png binary

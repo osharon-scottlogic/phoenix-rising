@@ -2,3 +2,6 @@
 /build/
 *.tmp
 /addons/webrtc/
+# Textures Godot extracts from the ship .glb files on import.
+assets/ships/*.png
+assets/ships/*.png.import

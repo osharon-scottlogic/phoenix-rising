@@ -31,17 +31,19 @@ func setup(ship_name: String, paint: Color, quality: int, headlight: bool) -> vo
 	add_child(model)
 	_tint_paint(model)
 	_find_exhausts(model)
-	if _exhausts.is_empty():
+	var has_nozzles := not _exhausts.is_empty()
+	if not has_nozzles:
 		var e := Node3D.new()
 		e.position = Vector3(0, 0, 3.6)
 		model.add_child(e)
 		_exhausts.append(e)
 	for e in _exhausts:
-		_add_engine(e, quality)
-	_add_nav_lights()
+		_add_engine(e, quality, not has_nozzles)
+	_add_nav_lights(model)
 	if headlight:
 		_headlight = SpotLight3D.new()
-		_headlight.position = Vector3(0, -0.2, -3.5)
+		var anchor := model.find_child("headlight", true, false) as Node3D
+		_headlight.position = anchor.position if anchor != null else Vector3(0, -0.2, -3.5)
 		_headlight.spot_range = 240.0
 		_headlight.spot_angle = 28.0
 		_headlight.light_energy = 18.0
@@ -81,14 +83,25 @@ func _process(delta: float) -> void:
 		pm.initial_velocity_max = 12.0 + level * 40.0
 
 
+## Tint the `paint` material per player, and take the `glow` material over so
+## engine output can drive it.
 func _tint_paint(root: Node) -> void:
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var mat := mi.get_active_material(i)
-			if mat != null and mat.resource_name.to_lower().begins_with("paint") and mat is BaseMaterial3D:
+			if not mat is BaseMaterial3D:
+				continue
+			var mat_name := mat.resource_name.to_lower()
+			if mat_name.begins_with("paint"):
 				var tinted: BaseMaterial3D = mat.duplicate()
 				tinted.albedo_color = paint_color
 				mi.set_surface_override_material(i, tinted)
+			elif mat_name.begins_with("glow"):
+				var glow: BaseMaterial3D = mat.duplicate()
+				glow.emission_enabled = true
+				glow.emission = Color(0.45, 0.7, 1.0)
+				mi.set_surface_override_material(i, glow)
+				_glow_materials.append(glow)
 
 
 func _find_exhausts(root: Node) -> void:
@@ -96,7 +109,21 @@ func _find_exhausts(root: Node) -> void:
 		_exhausts.append(n as Node3D)
 
 
-func _add_engine(at: Node3D, quality: int) -> void:
+func _add_engine(at: Node3D, quality: int, with_disc: bool) -> void:
+	if with_disc:
+		_add_disc(at)
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.5, 0.72, 1.0)
+	light.omni_range = 8.0
+	light.position = Vector3(0, 0, 1.0)
+	at.add_child(light)
+	_engine_lights.append(light)
+	if quality == Settings.Quality.LOW:
+		return
+	_add_flame(at, quality)
+
+
+func _add_disc(at: Node3D) -> void:
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color(0.1, 0.1, 0.12)
 	glow.emission_enabled = true
@@ -113,14 +140,9 @@ func _add_engine(at: Node3D, quality: int) -> void:
 	disc.material_override = glow
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	at.add_child(disc)
-	var light := OmniLight3D.new()
-	light.light_color = Color(0.5, 0.72, 1.0)
-	light.omni_range = 8.0
-	light.position = Vector3(0, 0, 1.0)
-	at.add_child(light)
-	_engine_lights.append(light)
-	if quality == Settings.Quality.LOW:
-		return
+
+
+func _add_flame(at: Node3D, quality: int) -> void:
 	var flame := GPUParticles3D.new()
 	flame.amount = 64 if quality == Settings.Quality.MEDIUM else 160
 	flame.lifetime = 0.16
@@ -160,22 +182,26 @@ func _add_engine(at: Node3D, quality: int) -> void:
 	_flames.append(flame)
 
 
-func _add_nav_lights() -> void:
-	var spots: Array = [[Vector3(-3.6, 0.1, 0.6), Color(1, 0.1, 0.05)],
-		[Vector3(3.6, 0.1, 0.6), Color(0.1, 1, 0.2)], [Vector3(0, 0.9, 2.5), Color(1, 1, 1)]]
+func _add_nav_lights(model: Node3D) -> void:
+	var spots: Array = [["light_red", Vector3(-3.6, 0.1, 0.6), Color(1, 0.1, 0.05)],
+		["light_green", Vector3(3.6, 0.1, 0.6), Color(0.1, 1, 0.2)],
+		["light_white", Vector3(0, 0.9, 2.5), Color(1, 1, 1)]]
 	for s: Array in spots:
+		var anchor := model.find_child(s[0], true, false) as Node3D
+		var at: Vector3 = anchor.position if anchor != null else s[1]
+		var col: Color = s[2]
 		var m := StandardMaterial3D.new()
 		m.emission_enabled = true
-		m.emission = s[1]
+		m.emission = col
 		m.emission_energy_multiplier = 6.0
 		m.albedo_color = Color.BLACK
 		var dot := MeshInstance3D.new()
 		var sphere := SphereMesh.new()
-		sphere.radius = 0.09
-		sphere.height = 0.18
+		sphere.radius = 0.06
+		sphere.height = 0.12
 		dot.mesh = sphere
 		dot.material_override = m
-		dot.position = s[0]
+		dot.position = at
 		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(dot)
 
