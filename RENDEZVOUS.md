@@ -246,4 +246,20 @@ and `application/run/main_scene.arena="res://arena/arena.tscn"` in
 - `scripts/test-multiplayer.sh`: starts a rendezvous with dev sign-in, a
   headless arena and `tests/e2e/join_probe.gd`, which finds the arena, joins
   over WebRTC, flies for two seconds and checks the listing shows one player.
-  CI runs both.
+  It then runs `tests/e2e/join_screen_probe.gd`, which does the same through
+  the game's own menus (Multiplayer, Find arenas, pick the arena) and checks a
+  remote flight starts. CI runs all of these.
+
+### The Join screen (`ui/join_screen.gd`)
+
+Main menu > Multiplayer. It takes the rendezvous address (remembered in
+settings), GitHub sign-in (the code is copied to the clipboard and the browser
+opens github.com/login/device), and the arena list. Arenas that are full or run
+a different game version are greyed out. After `joined`, it says hello over
+the new transport and waits for the arena's `welcome`, then hands the session
+to `ui/main.gd` (`start_remote`), which starts the flight with it.
+`PHOENIX_DEV_TOKEN=dev:<login>` skips GitHub when testing against a rendezvous
+with `RENDEZVOUS_DEV_AUTH=1`.
+
+In multiplayer the pause key opens the menu without pausing the world, and if
+the arena connection drops, the game returns to the main menu and says so.

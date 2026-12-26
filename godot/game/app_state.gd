@@ -12,6 +12,9 @@ var state: int = State.LOADING
 var settings: Settings
 ## Id of the scenario being flown (or last flown).
 var scenario_id: String = ScenarioLibrary.IDS[0]
+## The current flight is on an arena, not in-process. Multiplayer never pauses
+## the world: the pause menu opens but the game keeps running.
+var remote: bool = false
 
 
 func _ready() -> void:
@@ -30,18 +33,28 @@ func go_to(next: int) -> void:
 	if next == state:
 		return
 	state = next
-	get_tree().paused = state == State.PAUSED
+	if state == State.MENU:
+		remote = false
+	get_tree().paused = state == State.PAUSED and not remote
 	changed.emit(state)
 
 
 func start_flight(id: String) -> void:
 	scenario_id = id
+	remote = false
 	# Re-enter FLYING even if already flying, so the scene restarts.
 	state = State.LOADING
 	go_to(State.FLYING)
 
 
-## Single-player only: multiplayer can't pause.
+## Starts a flight on an arena. The root scene holds the connected session.
+func start_remote() -> void:
+	remote = true
+	state = State.LOADING
+	go_to(State.FLYING)
+
+
+## In multiplayer this opens the menu without pausing the world.
 func pause() -> void:
 	if state == State.FLYING:
 		go_to(State.PAUSED)
