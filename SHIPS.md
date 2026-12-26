@@ -1,12 +1,12 @@
 # Phoenix Rising: Ships
 
-Status: agreed design, no code yet. Companion to `ARCHITECTURE.md` and `GAME_MECHANICS.md`. Numbers are starting proportions and will be tuned in play.
+Status: agreed design. Section 8 was rewritten for the Godot version's realistic look; the rest is unchanged. Companion to `ARCHITECTURE.md` and `GAME_MECHANICS.md`. Numbers are starting proportions and will be tuned in play.
 
 ## 1. Principles
 
 - **Ships are data, not code.** Each ship is one data file: hull stats, seats, weapon mounts, collision shapes and model path. Adding a ship means adding a file.
 - **No built-in abilities.** Ships differ only by hull stats and what they can carry. Cloak, tractor beam and the rest are weapons (see `GAME_MECHANICS.md` section 7).
-- **The server decides everything.** All rules here run in `sim` / `flight-model`. The server never loads a `.glb` model.
+- **The server decides everything.** All rules here run in `godot/core/` and `godot/sim/`. The arena never loads a `.glb` model.
 
 ## 2. Roster
 
@@ -87,13 +87,26 @@ Extends `GAME_MECHANICS.md` section 3.
 
 ### Style
 
-- **Low-poly, flat-shaded, with emissive accents** (engines, cockpit, muzzles). Cheap to render in the browser, consistent for a solo developer, readable at speed.
+- **Realistic, in the spirit of Star Citizen**: believable industrial
+  spacecraft with panel lines, greebles, worn painted metal, glass canopies
+  and glowing engines, lit by the same physically based lighting as the world
+  (`ARCHITECTURE.md` section 9).
+- **Readable at speed**: each class keeps a distinct silhouette, and engines,
+  cockpit and navigation lights are emissive so ships stay visible at range
+  and in tunnels.
+- Detail comes from normal maps and textures more than from triangles, so
+  ships stay cheap when many are on screen.
 
 ### Sources
 
-- Walking skeleton: a **CC0 placeholder** (e.g. Kenney's space kit).
-- Then each ship is replaced by an **original model made in Blender**.
+- Each ship is an **original model built by a Python script for Blender**
+  (`tools/blender/`), so it can be regenerated and changed by editing code.
+  The exported `.glb` and its textures are committed with Git LFS.
+- Materials may use **CC0 texture sets** (Poly Haven, ambientCG) as a base,
+  baked into each ship's own textures.
 - Only CC0 assets or our own work go in the repo.
+- The Pixie "Dragonfly" is rebuilt first, keeping its current silhouette and
+  proportions.
 
 ### Approximate lengths
 
@@ -108,19 +121,20 @@ Length also sets **sonar range**: 10 lengths (`GAME_MECHANICS.md` section 11), f
 ### `.glb` conventions
 
 - One `.glb` per ship.
-- 1 unit = 1 m. **+Y up**, nose along **−Z** (Bevy forward). Origin at the centre of mass.
+- 1 unit = 1 m. **+Y up**, nose along **−Z** (Godot forward). Origin at the centre of mass.
 - **Named empty nodes** for attachment points: `turret_top`, `turret_bottom`, `turret_back` (and further turret names for the Behemoth), `muzzle_*`, `engine_*`, `deck`.
 - **Turrets are separate child nodes** so they can rotate.
 - A **`paint` material slot** is tinted per player so players are distinguishable in free-for-all. Crewed ships take the pilot's colour.
-- **Budgets:** about 1.5k triangles (Pixie) up to about 20k (Behemoth, with a lower-detail LOD for distance). One texture per ship, at most 1024 px, as KTX2.
+- **Engine glow, lights and the canopy** are separate material slots (`glow`, `lights`, `glass`) so the game can drive them (thrust, damage flicker).
+- **Budgets:** about 30k triangles (Pixie) up to about 200k (Behemoth), each with two lower-detail LODs for distance. One PBR texture set per ship (base colour, normal, ORM, emissive), 2048 px for small ships and up to 4096 px for the Behemoth. Godot compresses them on import.
 
 ### Collision
 
-- **Collision shapes live in the ship's data file**, as a few simple capsules and boxes, not in the model. The headless server never loads `.glb` files, keeping the "no rendering on the server" rule.
+- **Collision shapes live in the ship's data file**, as a few simple capsules and boxes, not in the model. The headless arena never loads `.glb` files, keeping the "no rendering on the server" rule.
 
 ## 9. Ship data file (sketch)
 
-Illustrative only. Likely JSON in `assets/ships/`, like scenarios; the exact shape is decided when ships are implemented.
+Illustrative only. Likely JSON in `godot/data/ships/`, like scenarios; the exact shape is decided when ships are implemented.
 
 ```
 name: "Phoenix"

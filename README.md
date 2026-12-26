@@ -1,22 +1,25 @@
 # Phoenix Rising
 
-A vibe-coded arcade 3D flyer over procedurally generated terrain, in the browser.
-Rust + Bevy compiled to WebAssembly, with a thin TypeScript shell.
+A 3D spaceship flyer over procedurally generated terrain and through tunnel mazes,
+with a realistic look. A desktop game for Windows, macOS and Linux, built with
+Godot 4.
 
-- Design: [ARCHITECTURE.md](ARCHITECTURE.md) and [GAME_MECHANICS.md](GAME_MECHANICS.md)
+> **In progress.** The game is being rebuilt in Godot 4 under `godot/`. The previous
+> Rust + Bevy browser version still lives in `crates/` and `web/` until the Godot
+> version catches up.
+
+- Design: [ARCHITECTURE.md](ARCHITECTURE.md), [GAME_MECHANICS.md](GAME_MECHANICS.md) and [SHIPS.md](SHIPS.md)
 - Rules for contributors and AI assistants: [CLAUDE.md](CLAUDE.md)
 
-## Play locally
+## Play
 
-Needs Rust (the toolchain in `rust-toolchain.toml` installs itself), Node 22 and
-`wasm-bindgen-cli` 0.2.131 (`cargo install wasm-bindgen-cli --version 0.2.131 --locked`).
-Or open the repo in a GitHub Codespace, which sets all of that up.
+Download the latest build for your system from the project's download page (GitHub
+Pages) or the latest GitHub Release.
 
-```sh
-(cd web && npm ci)
-scripts/build-wasm.sh --dev      # faster build; drop --dev for an optimised one
-cd web && npm run dev            # http://localhost:5173
-```
+- **Windows**: unzip and run `PhoenixRising.exe`.
+- **macOS**: unzip and move the app to Applications. The build isn't signed yet, so open
+  it the first time with right-click > Open.
+- **Linux**: unzip and run `PhoenixRising.x86_64`.
 
 ### Controls
 
@@ -31,19 +34,27 @@ cd web && npm run dev            # http://localhost:5173
 | Esc | Release the controls (click the view to take them back) |
 | Gamepad | Left stick, RT gas, LT brake |
 
-## Run the multiplayer server
+## Develop
+
+Install [Godot 4.8](https://godotengine.org/download) (the standard build, not .NET) and
+[Git LFS](https://git-lfs.com), then:
 
 ```sh
-cargo run -p phoenix-server          # ws://0.0.0.0:9001
-PHOENIX_SCENARIO=hollow-core cargo run -p phoenix-server   # another bundled scenario
+git lfs pull
+godot --path godot            # open the editor; F5 runs the game
 ```
 
-In a Codespace, make port 9001 public to get a `wss://` URL. The client's
-"Join server" field is in place; joining a remote server lands in the next
-milestone.
+## Multiplayer
+
+Players connect to a **randevu** server, which lists the open arenas and connects them
+directly to the one they pick. An **arena** is this game run headless:
+
+```sh
+godot --headless --path godot -- --arena --randevu wss://<randevu-url>
+```
 
 ## Checks
 
-See [CLAUDE.md](CLAUDE.md#checks-before-a-pr). CI runs all of them on every pull
-request; merging to `main` deploys the client to GitHub Pages and publishes the
-server image to GHCR.
+See [CLAUDE.md](CLAUDE.md#checks-before-a-pr). CI runs all of them on every pull request;
+merging to `main` publishes the desktop builds as a GitHub Release, updates the download
+page and publishes the arena's Docker image.
