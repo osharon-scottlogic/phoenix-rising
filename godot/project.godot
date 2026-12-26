@@ -13,6 +13,7 @@ config_version=5
 config/name="Phoenix Rising"
 config/description="A spaceship flyer over procedural terrain and through tunnel mazes."
 run/main_scene="res://game/main.tscn"
+run/main_scene.arena="res://arena/arena.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [debug]

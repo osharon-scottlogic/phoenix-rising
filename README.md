@@ -53,7 +53,8 @@ that, rendezvous is no longer needed. An **arena** is a desktop app that hosts t
 Download it from the same page, or run it from source:
 
 ```sh
-godot --path godot -- --arena --rendezvous wss://<rendezvous-url>
+scripts/fetch-webrtc.sh                     # once: the WebRTC extension (not committed)
+godot --path godot res://arena/arena.tscn -- --rendezvous wss://<rendezvous-url>
 ```
 
 ## Rendezvous (finding multiplayer games)

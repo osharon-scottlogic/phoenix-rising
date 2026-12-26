@@ -3,6 +3,7 @@
 #   2. headless server test (12 bots, one simulated minute)
 #   3. headless smoke test
 #   4. layer check
+#   5. multiplayer end-to-end: rendezvous + headless arena + a player over WebRTC
 # The frozen Rust + Bevy version keeps its own jobs until it is deleted.
 name: CI
 
@@ -35,12 +36,21 @@ jobs:
             "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           unzip -q /tmp/godot.zip -d /tmp/godot
           sudo install /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Fetch the WebRTC extension
+        run: scripts/fetch-webrtc.sh
       - name: Import assets
         run: godot --headless --path godot --import 2>&1 | tee /tmp/import.log; ! grep -E "SCRIPT ERROR|Parse Error" /tmp/import.log
       - name: Unit and server tests
         run: godot --headless --path godot -s addons/gut/gut_cmdln.gd -gexit
       - name: Smoke test
         run: godot --headless --path godot -- --smoke-test
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rendezvous/package-lock.json
+      - name: Multiplayer end-to-end (rendezvous, arena, a player over WebRTC)
+        run: scripts/test-multiplayer.sh
 
   rust:
     name: Rust (fmt, clippy, tests)
