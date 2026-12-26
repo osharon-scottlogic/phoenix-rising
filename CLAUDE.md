@@ -20,6 +20,12 @@ Each layer may use the layers above it in this list, never the ones below.
 | `ui/` | Menus, scenario picker, join screen, settings | Touch the world directly; it goes through `AppState` |
 | `arena/` | The arena desktop app: its own window, `sim::Server` behind `WebRtcTransport`, registered with rendezvous | Reference `game/` or `ui/`, or load ship models or world textures and shaders |
 
+`godot/data/` (scenario and ship files, and `ScenarioLibrary`, the one script that reads them)
+may be used by any layer except `core/` and `sim/`, which are handed parsed data.
+
+Outside `godot/`, `rendezvous/` is the Node + TypeScript rendezvous server; its spec is
+`RENDEZVOUS.md`.
+
 - Game rules run in `core/` / `sim/`, never only in the client.
 - Single-player runs the same `sim` `Server` in-process behind `LocalTransport`. Never add a
   separate single-player code path.
@@ -40,6 +46,7 @@ python3 scripts/check-layers.py
 godot --headless --path godot --import                     # import assets, fail on errors
 godot --headless --path godot -s addons/gut/gut_cmdln.gd -gexit   # unit and server tests
 godot --headless --path godot -- --smoke-test              # load each scenario, fly, quit
+cd rendezvous && npm ci && npm run check && npm test         # when rendezvous/ changes
 ```
 
 CI also exports the Windows, macOS and Linux builds; an export failure blocks the merge.
