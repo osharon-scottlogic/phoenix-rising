@@ -28,6 +28,7 @@ func _ready() -> void:
 	_ui = CanvasLayer.new()
 	_ui.layer = 10
 	add_child(_ui)
+	AppState.boot()
 	AppState.changed.connect(_on_state)
 	if _args.has("scenario"):
 		AppState.start_flight(str(_args["scenario"]))

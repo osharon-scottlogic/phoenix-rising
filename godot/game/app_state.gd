@@ -17,6 +17,11 @@ var scenario_id: String = ScenarioLibrary.IDS[0]
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	settings = Settings.load_or_default()
+
+
+## Called by the game's root scene. The arena app shares this project, so the
+## autoload itself must not touch the window or the input map.
+func boot() -> void:
 	PilotInput.register_actions()
 	apply_window()
 
