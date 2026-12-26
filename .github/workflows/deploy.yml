@@ -1,5 +1,8 @@
-# On merge to main: build and optimise the WASM client, deploy it to GitHub
-# Pages, and publish the server's Docker image (ARCHITECTURE.md section 11).
+# On merge to main (ARCHITECTURE.md section 12): export the game and the arena
+# for Windows, macOS and Linux, publish them as a GitHub Release, and deploy
+# site/ to GitHub Pages as the download page. The Bevy browser build is no
+# longer deployed. The frozen Rust server's image is still published until
+# the Bevy version is deleted.
 name: Deploy
 
 on:
@@ -12,39 +15,60 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CARGO_TERM_COLOR: always
-  WASM_BINDGEN_VERSION: 0.2.131
+  GODOT_VERSION: "4.8"
 
 jobs:
-  client:
-    name: Build client
+  export:
+    name: Export desktop builds
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
         with:
-          key: wasm
-      - uses: taiki-e/install-action@v2
+          lfs: true
+      - uses: actions/cache@v6
         with:
-          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
-      - uses: actions/setup-node@v7
+          path: ~/.local/share/godot/export_templates
+          key: godot-templates-${{ env.GODOT_VERSION }}
+      - name: Install Godot ${{ env.GODOT_VERSION }} and export templates
+        run: scripts/install-godot.sh --templates
+      - name: Fetch the WebRTC extension
+        run: scripts/fetch-webrtc.sh
+      - name: Import assets
+        run: godot --headless --path godot --import
+      - name: Export the game and the arena
+        run: scripts/export-desktop.sh
+      - uses: actions/upload-artifact@v7
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-        working-directory: web
-      - run: scripts/build-wasm.sh
-      - run: npm run build
-        working-directory: web
-      - uses: actions/upload-pages-artifact@v5
+          name: desktop-builds
+          path: build/dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
         with:
-          path: web/dist
+          name: desktop-builds
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" dist/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Phoenix Rising build ${{ github.run_number }}" \
+            --notes "Desktop builds of the game and the arena from ${GITHUB_SHA::7}. macOS builds are not notarised: allow the first launch in System Settings > Privacy & Security > Open Anyway." \
+            --latest
 
   pages:
-    name: Deploy to GitHub Pages
-    needs: client
+    name: Deploy the download page
+    needs: release
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -53,11 +77,17 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v7
+      - name: Point the page at this repository
+        run: sed -i "s|{{REPO}}|${GITHUB_REPOSITORY}|g; s|{{BUILD}}|${{ github.run_number }}|g" site/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v5
 
   server-image:
-    name: Publish server image
+    name: Publish server image (frozen Rust version)
     runs-on: ubuntu-latest
     permissions:
       contents: read
