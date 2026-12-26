@@ -146,10 +146,10 @@ test("arenas appear in the list with host and player count, and vanish when they
   withRendezvous(async (port) => {
     const p = await signIn(port, "player", "alice");
     await p.next("arenas");
-    const { a, id } = await openArena(port, "oded");
+    const { a, id } = await openArena(port, "carol");
     let list = (await p.next("arenas")).arenas;
     assert.deepEqual(list, [
-      { arena_id: id, host: "oded", name: "Den", scenario: "hollow-core", players: 0, max_players: 12, game_protocol: 4 },
+      { arena_id: id, host: "carol", name: "Den", scenario: "hollow-core", players: 0, max_players: 12, game_protocol: 4 },
     ]);
     a.send({ ...ARENA, players: 3 });
     list = (await p.next("arenas")).arenas;

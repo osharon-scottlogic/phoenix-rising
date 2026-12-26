@@ -103,7 +103,7 @@ Nothing else is accepted before `welcome`. Sign-in must finish within 10 s.
 
 ```jsonc
 // → register once after welcome, then send again whenever anything changes
-{"type":"arena","name":"Oded's den","scenario":"hollow-core",
+{"type":"arena","name":"Canyon run","scenario":"hollow-core",
  "players":3,"max_players":12,"game_protocol":4}
 // ← once, after the first register
 {"type":"registered","arena_id":"a7"}
@@ -125,7 +125,7 @@ closes.
 ```jsonc
 // ← sent right after welcome, then again whenever the list changes
 {"type":"arenas","arenas":[
-  {"arena_id":"a7","name":"Oded's den","host":"osharon-scottlogic",
+  {"arena_id":"a7","name":"Canyon run","host":"octocat",
    "scenario":"hollow-core","players":3,"max_players":12,"game_protocol":4}]}
 
 // → ask to join
