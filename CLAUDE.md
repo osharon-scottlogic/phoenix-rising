@@ -51,4 +51,5 @@ scripts/test-multiplayer.sh                                # rendezvous + arena 
 cd rendezvous && npm ci && npm run check && npm test         # when rendezvous/ changes
 ```
 
-CI also exports the Windows, macOS and Linux builds; an export failure blocks the merge.
+CI also exports the Windows, macOS and Linux builds (`scripts/export-desktop.sh`, needs the
+export templates); an export failure blocks the merge.

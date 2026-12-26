@@ -6,6 +6,7 @@ extends Node
 ##   --smoke-test         fly each bundled scenario headless with a bot, exit 0 on success
 ##   --scenario=<id>      start straight into a flight
 ##   --autofly            let a bot fly (for demos and screenshots)
+##   --no-hud             hide the HUD and instruments (for clean screenshots)
 ##   --screenshot=<path>  with --scenario: save a screenshot after --seconds=<n> and quit
 
 const SMOKE_TICKS: int = 600
@@ -78,6 +79,8 @@ func _start_flight() -> void:
 	_flight.autofly = _args.has("autofly")
 	add_child(_flight)
 	_flight.start(session, AppState.settings.quality, AppState.settings.invert_pitch)
+	if _args.has("no-hud"):
+		(_flight.hud.get_parent() as CanvasLayer).visible = false
 	if _args.has("screenshot"):
 		_take_screenshot.call_deferred(str(_args["screenshot"]), float(_args.get("seconds", "3")))
 

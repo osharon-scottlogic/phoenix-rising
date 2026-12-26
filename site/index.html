@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phoenix Rising: download</title>
+<meta name="description" content="Download Phoenix Rising, a spaceship flyer over procedural terrain and through tunnel mazes, for Windows, macOS and Linux.">
+<style>
+  :root {
+    --ink: #e8eef4;
+    --muted: #9fb0c0;
+    --panel: rgba(10, 16, 24, 0.78);
+    --line: rgba(255, 255, 255, 0.12);
+    --accent: #ff8a3d;
+    --accent-ink: #1a0d04;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: #070b10;
+  }
+  .hero {
+    min-height: 78vh;
+    display: flex;
+    align-items: flex-end;
+    background: linear-gradient(to bottom, rgba(7, 11, 16, 0) 40%, #070b10 100%),
+      url("hero.jpg") center / cover no-repeat;
+  }
+  .wrap { width: min(1040px, 100% - 40px); margin: 0 auto; }
+  h1 {
+    font-size: clamp(40px, 7vw, 76px);
+    line-height: 1;
+    letter-spacing: -0.02em;
+    margin: 0 0 12px;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
+  }
+  .tagline { font-size: 20px; max-width: 34em; margin: 0 0 28px; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7); }
+  .cta {
+    display: inline-flex; gap: 10px; align-items: center;
+    padding: 14px 22px; border-radius: 10px;
+    background: var(--accent); color: var(--accent-ink);
+    font-weight: 700; font-size: 18px; text-decoration: none;
+  }
+  .cta:hover { filter: brightness(1.08); }
+  .cta small { font-weight: 500; opacity: 0.8; }
+  .build { color: var(--muted); font-size: 14px; margin: 12px 0 40px; }
+  section { padding: 48px 0 8px; }
+  h2 { font-size: 24px; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px;
+  }
+  .card h3 { margin: 0 0 4px; font-size: 18px; }
+  .card p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .card a {
+    display: block; padding: 9px 12px; margin-top: 8px; border-radius: 8px;
+    border: 1px solid var(--line); color: var(--ink); text-decoration: none;
+  }
+  .card a:hover { border-color: var(--accent); }
+  .card a.mine { border-color: var(--accent); }
+  .note { color: var(--muted); font-size: 14px; max-width: 46em; }
+  kbd {
+    font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: #111a24;
+  }
+  table { border-collapse: collapse; font-size: 15px; }
+  td { padding: 6px 18px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  footer { color: var(--muted); font-size: 13px; padding: 48px 0 40px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <h1>Phoenix Rising</h1>
+    <p class="tagline">Fly a nimble ship over mountain valleys and lakes, and down through tunnel mazes. Alone, or with friends in an arena.</p>
+    <a class="cta" id="primary" href="https://github.com/{{REPO}}/releases/latest">Download <small id="primary-os">for your computer</small></a>
+    <p class="build">Build {{BUILD}} · <a href="https://github.com/{{REPO}}/releases" style="color:inherit">all releases</a></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Downloads</h2>
+    <div class="grid">
+      <div class="card" data-os="windows">
+        <h3>Windows</h3>
+        <p>Windows 10 or 11, 64-bit.</p>
+        <a href="https://github.com/{{REPO}}/releases/latest/download/PhoenixRising-windows.zip">Game</a>
+        <a href="https://github.com/{{REPO}}/releases/latest/download/PhoenixRisingArena-windows.zip">Arena (host games)</a>
+      </div>
+      <div class="card" data-os="macos">
+        <h3>macOS</h3>
+        <p>Apple Silicon and Intel, macOS 12 or later.</p>
+        <a href="https://github.com/{{REPO}}/releases/latest/download/PhoenixRising-macos.zip">Game</a>
+        <a href="https://github.com/{{REPO}}/releases/latest/download/PhoenixRisingArena-macos.zip">Arena (host games)</a>
+      </div>
+      <div class="card" data-os="linux">
+        <h3>Linux</h3>
+        <p>x86_64, with Vulkan drivers.</p>
+        <a href="https://github.com/{{REPO}}/releases/latest/download/PhoenixRising-linux.zip">Game</a>
+        <a href="https://github.com/{{REPO}}/releases/latest/download/PhoenixRisingArena-linux.zip">Arena (host games)</a>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>First launch</h2>
+    <p class="note"><strong>macOS:</strong> the app isn't notarised yet, so macOS blocks it the first time. Open it once, then go to System Settings &gt; Privacy &amp; Security, scroll down and choose <strong>Open Anyway</strong>.</p>
+    <p class="note"><strong>Windows:</strong> if SmartScreen warns about an unknown app, choose More info &gt; Run anyway.</p>
+    <p class="note"><strong>Linux:</strong> unzip, then run <kbd>./PhoenixRising.x86_64</kbd>.</p>
+  </section>
+
+  <section>
+    <h2>Controls</h2>
+    <table>
+      <tr><td><kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd></td><td>Nose down / up</td></tr>
+      <tr><td><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd></td><td>Roll left / right</td></tr>
+      <tr><td><kbd>Space</kbd> or <kbd>K</kbd></td><td>Gas</td></tr>
+      <tr><td><kbd>Shift</kbd> or <kbd>J</kbd></td><td>Brake (and reverse)</td></tr>
+      <tr><td>Gas + brake</td><td>Drift</td></tr>
+      <tr><td><kbd>P</kbd></td><td>Pause</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Release the controls (click the view to take them back)</td></tr>
+      <tr><td>Gamepad</td><td>Left stick, RT gas, LT brake</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Playing together</h2>
+    <p class="note">One person runs the <strong>Arena</strong> app and registers it with a rendezvous server. Everyone else picks <strong>Multiplayer</strong> in the game, signs in with GitHub, and joins the arena from the list. Players connect straight to the arena, so it can run on a home network.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  Phoenix Rising · <a href="https://github.com/{{REPO}}">source on GitHub</a>
+</footer>
+
+<script>
+  // Point the main button at the build for this computer.
+  (function () {
+    var ua = navigator.userAgent;
+    var os = /Windows/i.test(ua) ? "windows" : /Mac/i.test(ua) ? "macos" : /Linux/i.test(ua) && !/Android/i.test(ua) ? "linux" : null;
+    if (!os) return;
+    var names = { windows: "Windows", macos: "macOS", linux: "Linux" };
+    document.getElementById("primary").href =
+      "https://github.com/{{REPO}}/releases/latest/download/PhoenixRising-" + os + ".zip";
+    document.getElementById("primary-os").textContent = "for " + names[os];
+    var card = document.querySelector('.card[data-os="' + os + '"] a');
+    if (card) card.classList.add("mine");
+  })();
+</script>
+</body>
+</html>

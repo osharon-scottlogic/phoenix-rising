@@ -4,6 +4,7 @@
 #   3. headless smoke test
 #   4. layer check
 #   5. multiplayer end-to-end: rendezvous + headless arena + a player over WebRTC
+#   6. desktop exports of the game and the arena (Windows, macOS, Linux)
 # The frozen Rust + Bevy version keeps its own jobs until it is deleted.
 name: CI
 
@@ -51,6 +52,26 @@ jobs:
           cache-dependency-path: rendezvous/package-lock.json
       - name: Multiplayer end-to-end (rendezvous, arena, a player over WebRTC)
         run: scripts/test-multiplayer.sh
+
+  exports:
+    name: Godot desktop exports
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+      - uses: actions/cache@v6
+        with:
+          path: ~/.local/share/godot/export_templates
+          key: godot-templates-${{ env.GODOT_VERSION }}
+      - name: Install Godot ${{ env.GODOT_VERSION }} and export templates
+        run: scripts/install-godot.sh --templates
+      - name: Fetch the WebRTC extension
+        run: scripts/fetch-webrtc.sh
+      - name: Import assets
+        run: godot --headless --path godot --import
+      - name: Export the game and the arena
+        run: scripts/export-desktop.sh
 
   rust:
     name: Rust (fmt, clippy, tests)

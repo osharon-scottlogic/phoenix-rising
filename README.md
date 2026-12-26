@@ -69,3 +69,12 @@ message protocol and running it locally: [RENDEZVOUS.md](RENDEZVOUS.md).
 See [CLAUDE.md](CLAUDE.md#checks-before-a-pr). CI runs all of them on every pull request;
 merging to `main` publishes the desktop builds as a GitHub Release, updates the download
 page and the arena app.
+
+To build the downloads yourself, install the export templates and run the export script.
+The zips land in `build/dist/`:
+
+```sh
+scripts/install-godot.sh --templates   # Linux; elsewhere use the editor's template manager
+scripts/fetch-webrtc.sh
+scripts/export-desktop.sh
+```
