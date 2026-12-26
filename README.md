@@ -42,6 +42,13 @@ In a Codespace, make port 9001 public to get a `wss://` URL. The client's
 "Join server" field is in place; joining a remote server lands in the next
 milestone.
 
+## Rendezvous (finding multiplayer games)
+
+Players and arenas meet through a small, short-lived rendezvous server, then
+connect directly. To start one, [create a Codespace with the **Rendezvous** dev
+container configuration](https://codespaces.new/osharon-scottlogic/phoenix-rising?devcontainer_path=.devcontainer/rendezvous/devcontainer.json); it prints a `wss://` address to share. Details, the
+message protocol and running it locally: [RENDEZVOUS.md](RENDEZVOUS.md).
+
 ## Checks
 
 See [CLAUDE.md](CLAUDE.md#checks-before-a-pr). CI runs all of them on every pull
