@@ -12,8 +12,8 @@ signal signed_in(token: String)
 signal failed(reason: String)
 
 ## The Phoenix Rising OAuth App's client ID. Public by design: the device
-## flow needs no secret. Empty until the app is registered.
-const CLIENT_ID: String = ""
+## flow needs no secret.
+const CLIENT_ID: String = "Ov23lilNrRHMNqkFf8KJ"
 
 const TOKEN_FILE: String = "user://github.json"
 const _HEADERS: PackedStringArray = ["Accept: application/json",
