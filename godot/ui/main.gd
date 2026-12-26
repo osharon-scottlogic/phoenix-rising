@@ -16,6 +16,9 @@ var _menu: Control
 var _backdrop: MenuBackdrop
 var _ui: CanvasLayer
 var _pause: PauseMenu
+## Multiplayer: the welcomed session waiting for the flight to start.
+var _remote_session: Session
+var _menu_notice: String = ""
 var _args: Dictionary = {}
 
 
@@ -48,7 +51,11 @@ func _on_state(state: int) -> void:
 				_backdrop = MenuBackdrop.new()
 				add_child(_backdrop)
 			if _menu == null:
-				_menu = MainMenu.new()
+				var menu := MainMenu.new()
+				menu.notice = _menu_notice
+				menu.remote_ready.connect(start_remote)
+				_menu_notice = ""
+				_menu = menu
 				_ui.add_child(_menu)
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		AppState.State.FLYING:
@@ -70,8 +77,20 @@ func _on_state(state: int) -> void:
 				_ui.add_child(_pause)
 
 
+## Fly on an arena with a session JoinScreen has connected and the arena has
+## welcomed.
+func start_remote(session: Session) -> void:
+	_remote_session = session
+	AppState.start_remote()
+
+
 func _start_flight() -> void:
-	var session := Session.local(AppState.scenario_id)
+	var session: Session
+	if AppState.remote and _remote_session != null:
+		session = _remote_session
+		_remote_session = null
+	else:
+		session = Session.local(AppState.scenario_id)
 	if session == null:
 		AppState.to_menu()
 		return
@@ -83,6 +102,15 @@ func _start_flight() -> void:
 		(_flight.hud.get_parent() as CanvasLayer).visible = false
 	if _args.has("screenshot"):
 		_take_screenshot.call_deferred(str(_args["screenshot"]), float(_args.get("seconds", "3")))
+
+
+## Back to the menu if the arena connection drops.
+func _process(_delta: float) -> void:
+	if AppState.remote and _flight != null and _flight.session != null:
+		var t: Object = _flight.session.transport
+		if t.has_method("is_open") and not t.call("is_open"):
+			_menu_notice = "Lost the connection to the arena."
+			AppState.to_menu()
 
 
 func _take_screenshot(path: String, seconds: float) -> void:

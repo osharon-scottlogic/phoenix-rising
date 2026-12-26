@@ -12,6 +12,8 @@ var invert_pitch: bool = false
 var speed_blur: float = 0.5
 var fullscreen: bool = false
 var display_name: String = "pilot"
+## Last rendezvous address used on the Join screen.
+var rendezvous_url: String = ""
 
 
 static func load_or_default() -> Settings:
@@ -23,6 +25,7 @@ static func load_or_default() -> Settings:
 		s.fullscreen = cfg.get_value("graphics", "fullscreen", s.fullscreen) == true
 		s.invert_pitch = cfg.get_value("controls", "invert_pitch", s.invert_pitch) == true
 		s.display_name = str(cfg.get_value("player", "display_name", s.display_name))
+		s.rendezvous_url = str(cfg.get_value("multiplayer", "rendezvous_url", s.rendezvous_url))
 	return s
 
 
@@ -33,6 +36,7 @@ func save() -> void:
 	cfg.set_value("graphics", "fullscreen", fullscreen)
 	cfg.set_value("controls", "invert_pitch", invert_pitch)
 	cfg.set_value("player", "display_name", display_name)
+	cfg.set_value("multiplayer", "rendezvous_url", rendezvous_url)
 	cfg.save(PATH)
 
 

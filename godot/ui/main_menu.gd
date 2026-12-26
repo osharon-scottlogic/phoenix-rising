@@ -3,6 +3,12 @@ extends Control
 ## The main menu: pick a scenario and fly, change settings, or quit. Asks
 ## AppState to change state; never touches the world.
 
+## Multiplayer: a session the arena has welcomed, ready to fly.
+signal remote_ready(session: Session)
+
+## Shown under the title, e.g. why a multiplayer game ended.
+var notice: String = ""
+
 var _selected: String = ""
 var _description: Label
 
@@ -10,6 +16,10 @@ var _description: Label
 func _ready() -> void:
 	var box := UiTheme.centred_panel(self, 560)
 	box.add_child(UiTheme.title("PHOENIX RISING", 44))
+	if notice != "":
+		var n := UiTheme.dim(notice)
+		n.add_theme_color_override("font_color", UiTheme.ACCENT)
+		box.add_child(n)
 	box.add_child(UiTheme.dim("Choose a scenario"))
 	var group := ButtonGroup.new()
 	for id in ScenarioLibrary.IDS:
@@ -37,6 +47,14 @@ func _ready() -> void:
 	fly.name = "Fly"
 	fly.pressed.connect(func() -> void: AppState.start_flight(_selected))
 	box.add_child(fly)
+	var multi := Button.new()
+	multi.text = "Multiplayer"
+	multi.name = "Multiplayer"
+	multi.pressed.connect(func() -> void:
+		var join := JoinScreen.new()
+		join.ready_to_fly.connect(func(s: Session) -> void: remote_ready.emit(s))
+		add_child(join))
+	box.add_child(multi)
 	var settings := Button.new()
 	settings.text = "Settings"
 	settings.pressed.connect(func() -> void: add_child(SettingsMenu.new()))
