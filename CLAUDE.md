@@ -43,9 +43,11 @@ Outside `godot/`, `rendezvous/` is the Node + TypeScript rendezvous server; its 
 
 ```sh
 python3 scripts/check-layers.py
+scripts/fetch-webrtc.sh                                    # once: the WebRTC extension
 godot --headless --path godot --import                     # import assets, fail on errors
 godot --headless --path godot -s addons/gut/gut_cmdln.gd -gexit   # unit and server tests
 godot --headless --path godot -- --smoke-test              # load each scenario, fly, quit
+scripts/test-multiplayer.sh                                # rendezvous + arena + a player over WebRTC
 cd rendezvous && npm ci && npm run check && npm test         # when rendezvous/ changes
 ```
 

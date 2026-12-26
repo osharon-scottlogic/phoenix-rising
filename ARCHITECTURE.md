@@ -198,12 +198,13 @@ The only clients are this Godot game and the arena app.
   connected to rendezvous only to stay listed and accept new players; if
   rendezvous goes away, games in progress carry on but nobody new can join.
 - **Arena**: a desktop app for Windows, macOS and Linux, built from this same
-  Godot project and started in arena mode (`-- --arena`). It shows its own
+  Godot project, opening `arena/arena.tscn` instead of the game. It shows its own
   window with its rendezvous connection and the players in it, and will later
   store information of its own (in `user://`). It registers with rendezvous,
   accepts players over WebRTC and runs `sim::Server`. It only makes outbound
   connections to rendezvous, so it can run inside a private network. It can
-  also run without a window (`--headless`) for tests.
+  also run without a window (`--headless`) for tests. Its entry is
+  `arena/arena.tscn` (RENDEZVOUS.md section 6).
 - **Client**: `ui/` has a Join screen (rendezvous URL, GitHub sign-in, list of
   arenas with player counts). `net/` exposes one interface to `game/`:
   connect to a rendezvous URL, list arenas, join one, and receive a connected

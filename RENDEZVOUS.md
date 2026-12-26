@@ -161,42 +161,89 @@ otherwise drops the half-made connection.
 
 ## 6. The Godot side
 
-The arena and the player both use Godot's `WebRTCMultiplayerPeer` with one
-`WebRTCPeerConnection` per player (on desktop through the bundled
-`webrtc-native` GDExtension). The arena calls `create_server()`; a player calls
-`create_client(peer_id)` with the id from `accepted`.
+The arena and the player both use Godot's `WebRTCMultiplayerPeer` as a plain
+packet pipe (no RPCs), with one `WebRTCPeerConnection` per player. The arena
+calls `create_server()`; a player calls `create_client(peer_id)` with the id
+from `accepted`. Snapshots and controls go unreliable-ordered, everything else
+reliable. Messages are the game protocol from `core/protocol.gd`, as JSON.
 
-`net/` exposes these to the rest of the game:
+Desktop Godot needs the `webrtc-native` GDExtension for this. It is ~130 MB in
+full, so it isn't committed: `scripts/fetch-webrtc.sh` downloads the pinned
+release into `godot/addons/webrtc/` (Windows x86_64, macOS, Linux x86_64,
+about 28 MB). Run it once before opening the project, and before any export.
+
+### `net/` (players and arenas)
+
+All three are polled by their owner every frame and emit signals from inside
+`poll()`, so they work without the scene tree (except `GitHubAuth`, which
+needs `HTTPRequest`).
 
 ```gdscript
 # net/rendezvous_client.gd: player side
-class_name RendezvousClient extends Node
+class_name RendezvousClient extends RefCounted
 signal signed_in(login: String)
 signal arenas_changed(arenas: Array[Dictionary])   # shapes as in "arenas"
-signal joined(peer: WebRTCMultiplayerPeer)         # data channel open; rendezvous closed
-signal failed(reason: String)                       # refused, rejected, timeout, NAT
-func connect_to(url: String, token: String) -> void
+signal joined(transport: WebRtcTransport)          # data channel open; rendezvous closed
+signal join_failed(reason: String)                 # rejected, timeout, NAT; still signed in
+signal disconnected(reason: String)                # refused, lost, unreachable
+func connect_to(url: String, token: String, ice_servers := WebRtcTransport.DEFAULT_ICE_SERVERS) -> void
 func join(arena_id: String) -> void
 func leave() -> void
+func poll() -> void
+
+# net/webrtc_transport.gd: what `joined` hands over; same calls as LocalTransport
+class_name WebRtcTransport extends RefCounted
+func send(msg: Dictionary) -> void
+func poll() -> Array[Dictionary]
+func close() -> void
+func is_open() -> bool
 
 # net/arena_host.gd: arena side
-class_name ArenaHost extends Node
+class_name ArenaHost extends RefCounted
 signal registered(arena_id: String)
 signal player_connected(peer_id: int, login: String)
 signal player_disconnected(peer_id: int)
-signal rendezvous_lost(reason: String)              # games carry on, no new joins
-var peer: WebRTCMultiplayerPeer                     # hand to the transport once
-func start(url: String, token: String, info: Dictionary) -> void
-func update_info(info: Dictionary) -> void          # e.g. player count changed
+signal rendezvous_lost(reason: String)             # games carry on, no new joins
+var admit: Callable                                # (login) -> "" to let in, or the reason not
+func start(url: String, token: String, info: Dictionary, ice_servers := ...) -> void
+func update_info(info: Dictionary) -> void         # e.g. player count changed
+func poll() -> Array[Dictionary]                   # [{"peer": int, "msg": Dictionary}]
+func send_to(peer_id: int, msg: Dictionary) -> void
+func kick(peer_id: int) -> void
 
-# net/github_auth.gd: device flow
+# net/github_auth.gd: device flow, token kept in user://github.json
 class_name GitHubAuth extends Node
 signal code_ready(user_code: String, verification_uri: String)
 signal signed_in(token: String)
 signal failed(reason: String)
-func sign_in(client_id: String) -> void
+func sign_in(client_id := CLIENT_ID) -> void
+static func load_token() -> String
+static func forget_token() -> void
 ```
 
-`ArenaHost` decides who gets in (full, game version) and tells rendezvous to
-`accept` or `reject`. It knows each player's GitHub login from
-`join_request`, so the arena can store per-player data later.
+### The arena app (`arena/`)
+
+`arena/arena.tscn` is the arena desktop app: a window with the rendezvous
+address, arena name, scenario, GitHub sign-in, status and the player list. It
+runs `SimServer` at 120 Hz with 30 snapshots a second, maps each WebRTC peer
+to a sim client, and keeps the rendezvous listing's player count current. Its
+last settings are saved in `user://arena.json`.
+
+```sh
+godot --path godot res://arena/arena.tscn                 # with a window
+godot --headless --path godot res://arena/arena.tscn -- \
+  --rendezvous wss://... --name "Den" --scenario hollow-core --token <token>
+```
+
+An exported arena build uses an export preset with the custom feature `arena`
+and `application/run/main_scene.arena="res://arena/arena.tscn"` in
+`project.godot`, so it opens straight into the arena.
+
+### Tests
+
+- `tests/net/test_webrtc_transport.gd` (GUT): a real WebRTC connection on one
+  machine, signalled directly.
+- `scripts/test-multiplayer.sh`: starts a rendezvous with dev sign-in, a
+  headless arena and `tests/e2e/join_probe.gd`, which finds the arena, joins
+  over WebRTC, flies for two seconds and checks the listing shows one player.
+  CI runs both.
