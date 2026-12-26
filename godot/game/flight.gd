@@ -17,6 +17,7 @@ var quality: int = Settings.Quality.MEDIUM
 var camera: ChaseCamera
 var atmosphere: Atmosphere
 var hud: Hud
+var instruments: Instruments
 var _ships: Dictionary[int, ShipView] = {}
 var _terrain: Terrain
 var _world: Node3D
@@ -69,6 +70,10 @@ func start(p_session: Session, p_quality: int, invert_pitch: bool) -> void:
 	hud.target = session.target
 	hud.target_radius = scenario.goal_radius
 	layer.add_child(hud)
+	instruments = Instruments.new()
+	instruments.session = session
+	instruments.quality = quality
+	layer.add_child(instruments)
 
 	session.impact.connect(_on_impact)
 	session.target_reached.connect(_on_target_reached)
@@ -141,6 +146,7 @@ func _place() -> void:
 func _on_impact(damage: float, water: bool, from: Vector3) -> void:
 	camera.shake(damage * (0.4 if water else 1.0))
 	hud.flash_hit(damage, from)
+	instruments.hit(damage, from)
 
 
 func _on_target_reached(seconds: float) -> void:

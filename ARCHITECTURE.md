@@ -95,7 +95,7 @@ godot/                     the Godot project (res://)
   addons/                  gut, webrtc-native (pinned versions)
   tests/                   GUT tests, mirroring the folders above
 tools/blender/             Python scripts that build ship models in Blender
-scripts/                   check-layers.py, export helpers
+scripts/                   check-layers.py, install-godot.sh, export-desktop.sh
 site/                      the GitHub Pages download page
 crates/, web/              the frozen Rust + Bevy version (to be deleted)
 ```

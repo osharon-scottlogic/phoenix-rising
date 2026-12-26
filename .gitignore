@@ -165,3 +165,6 @@ web/src/wasm/
 # Playwright
 web/test-results/
 web/playwright-report/
+
+# Godot desktop exports (scripts/export-desktop.sh)
+/build/
