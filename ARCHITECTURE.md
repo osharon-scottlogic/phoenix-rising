@@ -191,9 +191,10 @@ The only clients are this Godot game and the arena app.
   connected arenas with how many players each has, and passes WebRTC
   signalling (SDP offers and answers, ICE candidates) between a player and the
   arena they pick.
-- **Once connected, nobody talks to rendezvous again.** Player and arena keep
-  their direct WebRTC connection; the rendezvous connection is left to time
-  out, and the game keeps running if the rendezvous server goes away.
+- **Once a player is connected to an arena, the player leaves rendezvous**,
+  and the game continues even if rendezvous goes away. The arena stays
+  connected to rendezvous only to stay listed and accept new players; if
+  rendezvous goes away, games in progress carry on but nobody new can join.
 - **Arena**: a desktop app for Windows, macOS and Linux, built from this same
   Godot project and started in arena mode (`-- --arena`). It shows its own
   window with its rendezvous connection and the players in it, and will later
