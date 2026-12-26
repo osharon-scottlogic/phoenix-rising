@@ -130,7 +130,7 @@ Length also sets **sonar range**: 10 lengths (`GAME_MECHANICS.md` section 11), f
 
 ### Collision
 
-- **Collision shapes live in the ship's data file**, as a few simple capsules and boxes, not in the model. The headless arena never loads `.glb` files, keeping the "no rendering on the server" rule.
+- **Collision shapes live in the ship's data file**, as a few simple capsules and boxes, not in the model. The arena never loads `.glb` files, keeping the "no rendering on the server" rule.
 
 ## 9. Ship data file (sketch)
 

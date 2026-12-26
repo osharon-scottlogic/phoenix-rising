@@ -11,9 +11,9 @@ this document (see `GAME_MECHANICS.md` and `SHIPS.md`).
   mazes, with a **realistic look** (reference: Star Citizen).
 - A **desktop game** for Windows, macOS and Linux.
 - Single-player and multiplayer (up to 12 players, player-vs-player combat).
-- Multiplayer goes through a **randevu** server that lists players and arenas
-  and connects players directly to an **arena** that hosts the game, so arenas
-  can run inside private networks.
+- Multiplayer goes through a short-lived **rendezvous** server that lists
+  arenas and connects players directly to the **arena** (a desktop app that
+  hosts the game) they pick, so arenas can run inside private networks.
 - Built mostly by one developer with AI assistance, expected to grow over
   months. The structure should resist drift.
 
@@ -25,7 +25,7 @@ this document (see `GAME_MECHANICS.md` and `SHIPS.md`).
 | Language | **GDScript, statically typed** (every variable, argument and return value has a type; the project treats untyped code as a warning, and warnings as errors) |
 | Renderer | **Forward+** (Vulkan on Windows and Linux, Metal on macOS, D3D12 optional). See section 9 for a later web build |
 | Physics | Our own flight model (section 5). Godot's physics engine is not used for ships |
-| Transport | **WebRTC** data channels (`WebRTCMultiplayerPeer`), signalled through randevu. Desktop builds bundle the `webrtc-native` GDExtension. Single-player uses an in-process transport |
+| Transport | **WebRTC** data channels (`WebRTCMultiplayerPeer`), signalled through rendezvous. Desktop builds bundle the `webrtc-native` GDExtension. Single-player uses an in-process transport |
 | Assets | `.glb` models, PBR textures, HDR skies. Large binaries in **Git LFS**. Only CC0 assets or our own work |
 | Tests | **GUT** (Godot Unit Test), run headless in CI |
 
@@ -45,16 +45,17 @@ list, never the ones below.
    No rendering, no input, no transport details. Data files are loaded by the
    caller and passed in.
 3. **`net/`**: transports. `LocalTransport` (in-process, single-player),
-   `WebRtcTransport` (multiplayer) and the randevu client. Moves protocol
+   `WebRtcTransport` (multiplayer) and the rendezvous client. Moves protocol
    messages; knows no game rules.
 4. **`game/`**: the client. Scenes and nodes for ships, terrain, water, sky,
    tunnels, camera, instruments, HUD, input and effects. **Glue and visuals
    only: no game rules.** It predicts the local ship with `core` (section 10)
    but never decides outcomes.
 5. **`ui/`**: main menu, scenario picker, join screen, settings, pause.
-6. **`arena/`**: the headless entry point. Runs `sim::Server` behind
-   `WebRtcTransport` and registers with randevu. Never touches `game/` or
-   `ui/`.
+6. **`arena/`**: the arena app. Its own small window (status, players,
+   rendezvous connection), and later its own stored data. Runs `sim::Server`
+   behind `WebRtcTransport` and registers with rendezvous. Never touches
+   `game/` or `ui/`.
 
 ### Layer rules (enforced in CI)
 
@@ -68,8 +69,8 @@ violation:
 - `sim/` may only use `core/`. Same banned list as `core/`, except that a
   `Server` may be driven by a node owned by its caller.
 - `net/` may only use `core/` (for messages). No `sim/`, `game/`, `ui/`.
-- `arena/` must not reference `game/` or `ui/`, nor load `.glb`, textures or
-  shaders.
+- `arena/` must not reference `game/` or `ui/`, nor load ship models, world
+  textures or world shaders. Its own window uses plain Godot UI controls.
 - No layer uses a class or loads a script from a layer later in the list
   (for example, `core/` may never use anything in `sim/`).
 
@@ -82,10 +83,10 @@ godot/                     the Godot project (res://)
   project.godot
   core/                    pure rules (layer 1)
   sim/                     world, Server, bots (layer 2)
-  net/                     transports, randevu client (layer 3)
+  net/                     transports, rendezvous client (layer 3)
   game/                    client scenes and scripts (layer 4)
   ui/                      menus and settings (layer 5)
-  arena/                   headless server entry (layer 6)
+  arena/                   arena app entry (layer 6)
   data/
     scenarios/*.json       maps and goals (data, not code)
     ships/*.json           hull stats, seats, collision shapes
@@ -135,7 +136,7 @@ Scenario files move from `assets/scenarios/` into `godot/data/scenarios/`
   `Loading`, `Menu`, `Flying`, `Paused` (single-player only).
 - `ui/` scenes ask `AppState` to change state (start flight, pause, join) and
   show what it reports. They never touch the world directly.
-- **Settings** (graphics quality, key bindings, display name, last randevu
+- **Settings** (graphics quality, key bindings, display name, last rendezvous
   URL) are stored in `user://settings.cfg` via `ConfigFile` and applied on
   start and on change.
 
@@ -179,25 +180,33 @@ fog and SSR. WebRTC works in browsers natively. Not in scope now.
   clear message. **Bump `PROTOCOL_VERSION` whenever a message changes shape.**
   The Godot version starts at 4 (the Bevy version ended at 3).
 
-### Randevu and arenas
+### Rendezvous and arenas
 
 Owned by the multiplayer work; this section records how the game plugs in.
+The only clients are this Godot game and the arena app.
 
-- **Randevu**: a small server, run in a GitHub Codespace, reached over
-  `wss://`. It lists connected players and arenas and passes WebRTC signalling
-  (SDP offers and answers, ICE candidates) between them. Players identify with
-  a typed display name; an arena may require a join code. When a direct
-  connection fails (strict NAT), randevu relays the traffic.
-- **Arena**: this Godot project exported for Linux (and runnable on any
-  desktop) with `--headless`, entering at `arena/`. It registers with randevu,
-  accepts players over WebRTC and runs `sim::Server`. Because it only makes
-  outbound connections to randevu, it can run inside a private network.
-- **Client**: `ui/` has a Join screen (randevu URL, display name, list of
-  arenas, join code). `net/` exposes one interface to `game/`: connect to a
-  randevu URL, list arenas, join one, and receive a connected transport that
-  carries protocol messages exactly like `LocalTransport`.
-- The randevu message shapes are specified by the multiplayer work and
-  recorded in its own document.
+- **Rendezvous**: a small, short-lived server that anyone can start quickly
+  (for example in a GitHub Codespace) to set up ad-hoc games, reached over
+  `wss://`. Players and arenas sign in with **GitHub**. It lists the
+  connected arenas with how many players each has, and passes WebRTC
+  signalling (SDP offers and answers, ICE candidates) between a player and the
+  arena they pick.
+- **Once connected, nobody talks to rendezvous again.** Player and arena keep
+  their direct WebRTC connection; the rendezvous connection is left to time
+  out, and the game keeps running if the rendezvous server goes away.
+- **Arena**: a desktop app for Windows, macOS and Linux, built from this same
+  Godot project and started in arena mode (`-- --arena`). It shows its own
+  window with its rendezvous connection and the players in it, and will later
+  store information of its own (in `user://`). It registers with rendezvous,
+  accepts players over WebRTC and runs `sim::Server`. It only makes outbound
+  connections to rendezvous, so it can run inside a private network. It can
+  also run without a window (`--headless`) for tests.
+- **Client**: `ui/` has a Join screen (rendezvous URL, GitHub sign-in, list of
+  arenas with player counts). `net/` exposes one interface to `game/`:
+  connect to a rendezvous URL, list arenas, join one, and receive a connected
+  transport that carries protocol messages exactly like `LocalTransport`.
+- The rendezvous message shapes and the GitHub sign-in flow are specified by
+  the multiplayer work and recorded in its own document.
 
 ## 11. Input
 
@@ -221,8 +230,8 @@ Owned by the multiplayer work; this section records how the game plugs in.
 - **CI (GitHub Actions)** on every pull request: layer check, GUT tests,
   headless smoke run, and test exports for Windows, macOS and Linux (using the
   official Godot export templates, pinned).
-- **On merge to `main`**: export all three desktop builds and the Linux arena,
-  publish them as a GitHub Release, and deploy `site/` to **GitHub Pages** as a
+- **On merge to `main`**: export the game and the arena app for all three
+  desktops, publish them as a GitHub Release, and deploy `site/` to **GitHub Pages** as a
   download page linking to the latest release. The Bevy browser build is no
   longer deployed.
 - **macOS**: universal build (Apple Silicon and Intel). Until we have an Apple
@@ -230,8 +239,6 @@ Owned by the multiplayer work; this section records how the game plugs in.
   first launch. Players allow it once in System Settings > Privacy & Security
   > Open Anyway (since macOS 15 the right-click > Open shortcut no longer
   works).
-- **Arena image**: the Linux headless arena is also published as a Docker
-  image to GHCR, so it can run anywhere.
 
 ## 13. Assets
 
@@ -262,5 +269,6 @@ Owned by the multiplayer work; this section records how the game plugs in.
 
 - Apple Developer ID for signed and notarised macOS builds (costs money).
 - Network snapshot rate and interpolation delay.
-- Which randevu relay limits apply (bandwidth, number of relayed games).
+- What to do for players whose network blocks a direct WebRTC connection,
+  given that rendezvous does not stay in the connection.
 - When to delete `crates/` and `web/`.

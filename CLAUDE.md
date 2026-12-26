@@ -15,10 +15,10 @@ Each layer may use the layers above it in this list, never the ones below.
 |---|---|---|
 | `core/` | Flight model (`step(state, controls, env, dt)`, the only place ship physics lives; all tuning numbers in `Tuning`), terrain heights, maze geometry, sonar, protocol messages, `Controls`, scenario and ship data types, `PROTOCOL_VERSION` | Use nodes, the scene tree, rendering, input, file or network I/O, `OS`/`Time`/`Engine`, autoloads or global state |
 | `sim/` | The authoritative world and the message-driven `Server`, bots | Use anything outside `core/`; same bans as `core/` |
-| `net/` | `LocalTransport`, `WebRtcTransport`, the randevu client | Know any game rule; use `sim/`, `game/` or `ui/` |
+| `net/` | `LocalTransport`, `WebRtcTransport`, the rendezvous client | Know any game rule; use `sim/`, `game/` or `ui/` |
 | `game/` | Scenes, visuals, camera, instruments, HUD, input, `AppState` | Decide any game rule. Glue and visuals only |
 | `ui/` | Menus, scenario picker, join screen, settings | Touch the world directly; it goes through `AppState` |
-| `arena/` | Headless entry: `sim::Server` behind `WebRtcTransport`, registered with randevu | Reference `game/` or `ui/`, or load models, textures or shaders |
+| `arena/` | The arena desktop app: its own window, `sim::Server` behind `WebRtcTransport`, registered with rendezvous | Reference `game/` or `ui/`, or load ship models or world textures and shaders |
 
 - Game rules run in `core/` / `sim/`, never only in the client.
 - Single-player runs the same `sim` `Server` in-process behind `LocalTransport`. Never add a

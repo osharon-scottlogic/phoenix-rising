@@ -47,15 +47,17 @@ godot --path godot            # open the editor; F5 runs the game
 
 ## Multiplayer
 
-Players connect to a **randevu** server, which lists the open arenas and connects them
-directly to the one they pick. An **arena** is this game run headless:
+Players sign in with GitHub to a short-lived **rendezvous** server, which lists the open
+arenas and their player counts and connects players directly to the one they pick. After
+that, rendezvous is no longer needed. An **arena** is a desktop app that hosts the game.
+Download it from the same page, or run it from source:
 
 ```sh
-godot --headless --path godot -- --arena --randevu wss://<randevu-url>
+godot --path godot -- --arena --rendezvous wss://<rendezvous-url>
 ```
 
 ## Checks
 
 See [CLAUDE.md](CLAUDE.md#checks-before-a-pr). CI runs all of them on every pull request;
 merging to `main` publishes the desktop builds as a GitHub Release, updates the download
-page and publishes the arena's Docker image.
+page and the arena app.
