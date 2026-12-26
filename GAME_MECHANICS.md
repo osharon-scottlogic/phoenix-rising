@@ -1,10 +1,10 @@
 # Phoenix Rising: Game Mechanics
 
-Status: agreed design, no code yet. Companion to `ARCHITECTURE.md`. Numbers (speeds, damage, cooldowns) are deliberately left open and will be tuned in play.
+Status: agreed design, implemented in the Bevy version and being carried over unchanged to the Godot version. Companion to `ARCHITECTURE.md`. Numbers (speeds, damage, cooldowns) are deliberately left open and will be tuned in play.
 
 ## 1. Principles
 
-- **The server decides everything.** Every rule below runs in the authoritative simulation (`sim` / `flight-model`), never only on the client. Anything purely visual is a setting, not a rule.
+- **The server decides everything.** Every rule below runs in the authoritative simulation (`godot/core/` and `godot/sim/`), never only on the client. Anything purely visual is a setting, not a rule.
 - **Maps and scenarios are data, not code.** A scenario is a map plus a goal, described in a data file.
 - **One rule, many feels.** The flight model is the same everywhere; map parameters (gravity, water, edges) change how it plays.
 
@@ -105,7 +105,7 @@ Respawn (kills mode): at a random point away from enemies, after about 3 s, with
 ## 10. Single-player and bots
 
 - Single-player runs on the same server code (see `ARCHITECTURE.md` section 10).
-- Enemies are **bots** that send the same per-seat controls as players. The same bots drive the headless server test (`ARCHITECTURE.md` section 12).
+- Enemies are **bots** that send the same per-seat controls as players. The same bots drive the headless server test (`ARCHITECTURE.md` section 14).
 
 ## 11. Instruments
 
@@ -115,7 +115,7 @@ Two spheres sit in the bottom corners of the screen. Both use the same frame: le
 - **Sonar sphere (right)**: a 3D view around the ship, which sits at the centre. It shows other ships, projectiles (once weapons exist), and echoes from the ground, map walls, ceiling and water surface. Neighbouring echoes are joined into a wire mesh so surfaces read as surfaces.
   - **Range**: 10 times the ship's length (Hornet: 12 m, so 120 m). Bigger ships see further.
   - **Line of sight**: sonar cannot see through anything solid. A ship behind a ridge or a wall is not shown, and nothing beyond the first surface echoes. Water is shown but does not block.
-  - The rule lives in `sim` (`sim::sonar`), like every other rule. Today the client runs it on the snapshots it already has; when cloak arrives, the server stops sending hidden ships, so sonar cannot reveal them either.
+  - The rule lives in `godot/core/sonar.gd`, like every other rule, and the server applies it. Today the client runs it on the snapshots it already has; when cloak arrives, the server stops sending hidden ships, so sonar cannot reveal them either.
 
 ## 12. Build order
 
