@@ -226,8 +226,10 @@ Owned by the multiplayer work; this section records how the game plugs in.
   download page linking to the latest release. The Bevy browser build is no
   longer deployed.
 - **macOS**: universal build (Apple Silicon and Intel). Until we have an Apple
-  Developer ID, it is unsigned and players open it the first time with
-  right-click > Open.
+  Developer ID it is only ad-hoc signed and not notarised, so macOS blocks the
+  first launch. Players allow it once in System Settings > Privacy & Security
+  > Open Anyway (since macOS 15 the right-click > Open shortcut no longer
+  works).
 - **Arena image**: the Linux headless arena is also published as a Docker
   image to GHCR, so it can run anywhere.
 

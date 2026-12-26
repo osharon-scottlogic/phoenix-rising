@@ -17,8 +17,9 @@ Download the latest build for your system from the project's download page (GitH
 Pages) or the latest GitHub Release.
 
 - **Windows**: unzip and run `PhoenixRising.exe`.
-- **macOS**: unzip and move the app to Applications. The build isn't signed yet, so open
-  it the first time with right-click > Open.
+- **macOS**: unzip and move the app to Applications. The build isn't notarised yet, so
+  macOS blocks the first launch. Try to open it once, then go to System Settings >
+  Privacy & Security and click **Open Anyway**.
 - **Linux**: unzip and run `PhoenixRising.x86_64`.
 
 ### Controls
