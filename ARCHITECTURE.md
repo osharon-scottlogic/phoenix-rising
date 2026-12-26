@@ -88,6 +88,7 @@ godot/                     the Godot project (res://)
   ui/                      menus and settings (layer 5)
   arena/                   arena app entry (layer 6)
   data/
+    scenario_library.gd    the one script that reads the data files
     scenarios/*.json       maps and goals (data, not code)
     ships/*.json           hull stats, seats, collision shapes
   assets/                  models, textures, skies, sounds (Git LFS)
@@ -99,8 +100,9 @@ site/                      the GitHub Pages download page
 crates/, web/              the frozen Rust + Bevy version (to be deleted)
 ```
 
-Scenario files move from `assets/scenarios/` into `godot/data/scenarios/`
-(Godot can only read inside its project). The JSON shape stays the same.
+Scenario files are copied from `assets/scenarios/` into
+`godot/data/scenarios/` (Godot can only read inside its project). The JSON
+shape stays the same. The originals go when the Bevy version is deleted.
 
 ## 5. Game loop and time
 
