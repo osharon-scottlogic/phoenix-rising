@@ -1,0 +1,13 @@
+{
+  // A small Codespace that only runs the rendezvous server (RENDEZVOUS.md section 3).
+  // Pick it under "New with options" > "Dev container configuration" > "Rendezvous".
+  "name": "Rendezvous",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22-bookworm",
+  "hostRequirements": { "cpus": 2 },
+  "postCreateCommand": "cd rendezvous && npm ci --omit=dev",
+  "postAttachCommand": "bash rendezvous/start-codespace.sh",
+  "forwardPorts": [8787],
+  "portsAttributes": {
+    "8787": { "label": "Rendezvous (WebSocket)", "onAutoForward": "silent" }
+  }
+}
