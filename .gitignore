@@ -168,3 +168,6 @@ web/playwright-report/
 
 # Godot desktop exports (scripts/export-desktop.sh)
 /build/
+
+# Python bytecode (tools/blender imports build_pixie.py)
+__pycache__/
