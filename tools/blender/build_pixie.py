@@ -229,7 +229,7 @@ def node(nt, kind, loc, **props):
     return n
 
 
-def panel_material(name, base_rgb, metallic, rough, wear):
+def panel_material(name, base_rgb, metallic, rough, wear, scale=2.0):
     """Painted metal with panel lines, rivets, wear on edges and grime, made of
     procedural nodes (baked to textures later)."""
     m = bpy.data.materials.new(name)
@@ -242,7 +242,7 @@ def panel_material(name, base_rgb, metallic, rough, wear):
     coord = node(nt, "ShaderNodeTexCoord", (-1200, 0))
     # Panels: large bricks give rectangular plates.
     bricks = node(nt, "ShaderNodeTexBrick", (-900, 200))
-    bricks.inputs["Scale"].default_value = 2.0
+    bricks.inputs["Scale"].default_value = scale
     bricks.inputs["Mortar Size"].default_value = 0.012
     bricks.inputs["Mortar Smooth"].default_value = 0.2
     bricks.offset = 0.5
@@ -546,12 +546,12 @@ def unwrap(obj):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def bake(obj, materials):
+def bake(obj, materials, prefix="pixie"):
     """Bake base colour, roughness and normal of the procedural materials into
     one texture set, then rewire the materials to use the images."""
     images = {}
     for kind, colorspace in (("color", "sRGB"), ("rough", "Non-Color"), ("normal", "Non-Color")):
-        img = bpy.data.images.new(f"pixie_{kind}", TEX, TEX, alpha=False, float_buffer=False)
+        img = bpy.data.images.new(f"{prefix}_{kind}", TEX, TEX, alpha=False, float_buffer=False)
         img.colorspace_settings.name = colorspace
         images[kind] = img
     scene = bpy.context.scene
@@ -589,7 +589,7 @@ def bake(obj, materials):
         bpy.ops.object.bake(type=pass_type, margin=8, use_clear=True, **kwargs)
         images[kind].pack()
         if os.environ.get("PIXIE_DEBUG"):
-            images[kind].filepath_raw = f"/tmp/bake_{kind}.png"
+            images[kind].filepath_raw = f"/tmp/bake_{prefix}_{kind}.png"
             images[kind].file_format = "PNG"
             images[kind].save()
 

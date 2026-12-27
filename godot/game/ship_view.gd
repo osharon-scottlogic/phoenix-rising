@@ -11,7 +11,8 @@ extends Node3D
 ## all, a simple stand-in is built.
 ##
 ## Engine 2 (forward) glows and flames from the exhausts; engine 1 (lift)
-## glows and flames from under the belly.
+## glows and flames from the model's `lift*` nodes, or from under the belly
+## if it has none. A `glow_lift` material follows engine 1, `glow` engine 2.
 
 const MODEL_PATH: String = "res://assets/ships/%s.glb"
 const STAND_IN_MODEL: String = "pixie"
@@ -25,11 +26,12 @@ var _exhausts: Array[Node3D] = []
 var _flames: Array[GPUParticles3D] = []
 var _engine_lights: Array[OmniLight3D] = []
 var _glow_materials: Array[BaseMaterial3D] = []
+var _lift_glow_materials: Array[BaseMaterial3D] = []
 var _headlight: SpotLight3D
 var _thrust: float = 0.0
 var _lift: float = 0.0
 var _lift_flames: Array[GPUParticles3D] = []
-var _lift_light: OmniLight3D
+var _lift_lights: Array[OmniLight3D] = []
 
 
 ## `model_name` is the ship's model under assets/ships/; `length` its length
@@ -90,8 +92,11 @@ func show_snapshot(s: ShipSnapshot) -> void:
 
 
 func _process(delta: float) -> void:
-	if _lift_light != null:
-		_lift_light.light_energy = _lift * 3.0
+	for l in _lift_lights:
+		l.light_energy = _lift * 3.0
+	for m in _lift_glow_materials:
+		m.emission_energy_multiplier = lerpf(m.emission_energy_multiplier, 0.5 + _lift * 14.0,
+			clampf(delta * 10.0, 0.0, 1.0))
 	for f in _lift_flames:
 		f.emitting = _lift > 0.02
 		f.amount_ratio = 0.15 + _lift * 0.85
@@ -126,7 +131,10 @@ func _tint_paint(root: Node) -> void:
 				glow.emission_enabled = true
 				glow.emission = Color(0.45, 0.7, 1.0)
 				mi.set_surface_override_material(i, glow)
-				_glow_materials.append(glow)
+				if mat_name.begins_with("glow_lift"):
+					_lift_glow_materials.append(glow)
+				else:
+					_glow_materials.append(glow)
 
 
 func _find_exhausts(root: Node) -> void:
@@ -167,22 +175,31 @@ func _add_disc(at: Node3D) -> void:
 	at.add_child(disc)
 
 
-## Engine 1: a glow and (Medium and up) a downward flame under the belly.
+## Engine 1: a glow and (Medium and up) a downward flame at each `lift*`
+## node, or under the belly if the model has none.
 func _add_lift_engine(model: Node3D, quality: int) -> void:
-	var belly := Node3D.new()
-	belly.position = Vector3(0, -0.6, 0.4)
-	# The flame script emits along +Z: turn it to point down.
-	belly.rotation_degrees = Vector3(90, 0, 0)
-	model.add_child(belly)
-	_lift_light = OmniLight3D.new()
-	_lift_light.light_color = Color(0.5, 0.72, 1.0)
-	_lift_light.omni_range = 10.0
-	_lift_light.light_energy = 0.0
-	belly.add_child(_lift_light)
-	if quality == Settings.Quality.LOW:
-		return
-	_add_flame(belly, quality)
-	_lift_flames.append(_flames.pop_back())
+	var spots: Array[Vector3] = []
+	for n: Node in model.find_children("lift*", "Node3D", true, false):
+		if not n is MeshInstance3D:
+			spots.append((n as Node3D).position)
+	if spots.is_empty():
+		spots.append(Vector3(0, -0.6, 0.4))
+	for at in spots:
+		var vent := Node3D.new()
+		vent.position = at
+		# The flame script emits along +Z: turn it to point down.
+		vent.rotation_degrees = Vector3(90, 0, 0)
+		model.add_child(vent)
+		var light := OmniLight3D.new()
+		light.light_color = Color(0.5, 0.72, 1.0)
+		light.omni_range = 10.0
+		light.light_energy = 0.0
+		vent.add_child(light)
+		_lift_lights.append(light)
+		if quality == Settings.Quality.LOW:
+			continue
+		_add_flame(vent, quality)
+		_lift_flames.append(_flames.pop_back())
 
 
 func _add_flame(at: Node3D, quality: int) -> void:
