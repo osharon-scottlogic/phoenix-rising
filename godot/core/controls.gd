@@ -3,10 +3,10 @@ extends RefCounted
 ## Per-tick input for one seat. Made by the client's input script, consumed by
 ## the authoritative simulation.
 
-## Nose up (+1) / down (-1).
+## Crosshair up (+1) / down (-1). The autopilot turns the ship to follow.
 var pitch: float = 0.0
-## Roll right (+1) / left (-1).
-var roll: float = 0.0
+## Crosshair right (+1) / left (-1).
+var yaw: float = 0.0
 ## Gas and brake are separate on purpose: both held means drift.
 var gas: bool = false
 var brake: bool = false
@@ -14,11 +14,11 @@ var fire: bool = false
 var switch_weapon: bool = false
 
 
-static func make(p_pitch: float = 0.0, p_roll: float = 0.0, p_gas: bool = false,
+static func make(p_pitch: float = 0.0, p_yaw: float = 0.0, p_gas: bool = false,
 		p_brake: bool = false) -> Controls:
 	var c := Controls.new()
 	c.pitch = p_pitch
-	c.roll = p_roll
+	c.yaw = p_yaw
 	c.gas = p_gas
 	c.brake = p_brake
 	return c
@@ -33,14 +33,14 @@ static func neutral() -> Controls:
 func sanitised() -> Controls:
 	var c := copy()
 	c.pitch = _clean(pitch)
-	c.roll = _clean(roll)
+	c.yaw = _clean(yaw)
 	return c
 
 
 func copy() -> Controls:
 	var c := Controls.new()
 	c.pitch = pitch
-	c.roll = roll
+	c.yaw = yaw
 	c.gas = gas
 	c.brake = brake
 	c.fire = fire
@@ -49,12 +49,12 @@ func copy() -> Controls:
 
 
 func equals(o: Controls) -> bool:
-	return pitch == o.pitch and roll == o.roll and gas == o.gas and brake == o.brake \
+	return pitch == o.pitch and yaw == o.yaw and gas == o.gas and brake == o.brake \
 		and fire == o.fire and switch_weapon == o.switch_weapon
 
 
 func to_dict() -> Dictionary:
-	return {"pitch": pitch, "roll": roll, "gas": gas, "brake": brake, "fire": fire,
+	return {"pitch": pitch, "yaw": yaw, "gas": gas, "brake": brake, "fire": fire,
 		"switch_weapon": switch_weapon}
 
 
@@ -64,7 +64,7 @@ static func from_dict(d: Variant) -> Controls:
 		return c
 	var dict: Dictionary = d
 	c.pitch = _num(dict.get("pitch", 0.0))
-	c.roll = _num(dict.get("roll", 0.0))
+	c.yaw = _num(dict.get("yaw", 0.0))
 	c.gas = dict.get("gas", false) == true
 	c.brake = dict.get("brake", false) == true
 	c.fire = dict.get("fire", false) == true

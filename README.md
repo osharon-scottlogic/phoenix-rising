@@ -26,10 +26,10 @@ Pages) or the latest GitHub Release.
 
 | Keys | Action |
 |---|---|
-| W / S or ↑ / ↓ | Nose down / up |
-| A / D or ← / → | Roll left / right |
+| W / S or ↑ / ↓ | Crosshair down / up |
+| A / D or ← / → | Crosshair left / right |
 | Space or K | Gas |
-| Shift or J | Brake (and reverse) |
+| Shift or J | Brake (reverse at low speed; a hard brake at high speed flips the ship) |
 | Gas + brake | Drift |
 | P | Pause |
 | Esc | Release the controls (click the view to take them back) |

@@ -1,14 +1,19 @@
 class_name Hud
 extends Control
-## The flight HUD: speed, climb, height, fuel and shield, drift state, the
-## way to the target (a box around it on screen, an arrow at the screen edge
+## The flight HUD: the crosshair (where the ship is heading) and a ring where
+## it is actually moving, speed with the engine change-over speed, what the
+## engines are doing, climb, height, fuel and shield, drift state, the way to
+## the target (a box around it on screen, an arrow at the screen edge
 ## when it is off screen) and a red edge flash on hits. Reads what the
 ## server reported; decides nothing.
 
 const RED := Color(1.0, 0.18, 0.12)
 const AMBER := Color(1.0, 0.75, 0.3)
 const TEXT := Color(0.88, 0.95, 1.0)
+const CROSSHAIR := Color(0.75, 1.0, 0.85, 0.9)
 const MIN_BOX: float = 28.0
+## Far enough along the crosshair that the camera offset doesn't show.
+const AIM_DISTANCE: float = 5000.0
 const EDGE_MARGIN: float = 40.0
 
 var camera: Camera3D
@@ -96,6 +101,8 @@ func show_ship(s: ShipSnapshot) -> void:
 		return
 	var speed := s.velocity.length()
 	var warn := "  ! JITTER" if speed > tuning.max_speed * tuning.jitter_start else ""
+	var switch_at := tuning.forward_min_speed if s.engine != ShipState.Drive.LIFT \
+		else tuning.lift_top_speed
 	var drift := "ready"
 	if s.drifting:
 		drift = "DRIFTING"
@@ -103,6 +110,8 @@ func show_ship(s: ShipSnapshot) -> void:
 		drift = "cooldown %.1fs" % s.drift_cooldown
 	var lines: Array[String] = [
 		"SPEED  %5.0f m/s%s" % [speed, warn],
+		"SET    %5.0f m/s   switch at %.0f" % [s.speed_cmd, switch_at],
+		"ENGINE %s" % engine_label(s, tuning),
 		"CLIMB  %+5.0f m/s" % s.velocity.y,
 	]
 	if map.maze == null:
@@ -114,6 +123,18 @@ func show_ship(s: ShipSnapshot) -> void:
 	_panel.text = "\n".join(lines)
 	_fuel.value = s.fuel
 	_shield.value = s.health
+
+
+## What the engines are doing: LIFT, FWD, BOTH, SWITCH or FLIP.
+static func engine_label(s: ShipSnapshot, t: Tuning) -> String:
+	if s.switching:
+		return "SWITCH"
+	match s.engine:
+		ShipState.Drive.FORWARD:
+			return "BOTH" if t.both_engines else "FWD"
+		ShipState.Drive.FLIP:
+			return "FLIP"
+	return "LIFT"
 
 
 func show_message(text: String, hint: String = "") -> void:
@@ -140,6 +161,7 @@ func _draw() -> void:
 	if camera == null or _snap == null:
 		_target_label.visible = false
 		return
+	_draw_crosshair()
 	var rect := get_viewport_rect()
 	var dist := _snap.position.distance_to(target)
 	var label := "%.0f m" % dist
@@ -183,3 +205,23 @@ func _draw_hit() -> void:
 	var p := c + dir * reach * 0.9
 	for i in 6:
 		draw_circle(p, reach * (0.15 + i * 0.07), Color(col.r, col.g, col.b, col.a / (i + 1.5)))
+
+
+## The crosshair, where the ship is heading, and a small ring where it is
+## actually moving (when that is on screen).
+func _draw_crosshair() -> void:
+	var from := camera.global_position
+	var aim := _snap.aim_basis() * Vector3.FORWARD
+	var c := camera.unproject_position(from + aim * AIM_DISTANCE)
+	const GAP := 6.0
+	const ARM := 12.0
+	for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		draw_line(c + d * GAP, c + d * (GAP + ARM), Color(0, 0, 0, 0.5), 4.0)
+		draw_line(c + d * GAP, c + d * (GAP + ARM), CROSSHAIR, 2.0)
+	draw_circle(c, 1.5, CROSSHAIR)
+	if _snap.velocity.length() > 2.0:
+		var moving := from + _snap.velocity.normalized() * AIM_DISTANCE
+		if not camera.is_position_behind(moving):
+			var p := camera.unproject_position(moving)
+			if get_viewport_rect().has_point(p):
+				draw_arc(p, 7.0, 0.0, TAU, 20, Color(CROSSHAIR, 0.6), 1.5)

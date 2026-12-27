@@ -1,22 +1,42 @@
 class_name ShipState
 extends RefCounted
-## One ship's flight state.
+## One ship's flight state (GAME_MECHANICS.md section 4).
 ##
-## Velocity has two parts:
-## - `speed`: metres per second along the nose. Gas and brake change it.
-##   Because it is measured along the nose, turning the nose turns this motion
-##   ("velocity follows the nose") and coasting keeps it ("speed is kept").
-## - `free`: world-space velocity that does not turn with the nose. Outside a
-##   drift it is vertical only: gravity and the up or down part of a bounce.
-##   A drift moves all motion here so the trajectory holds while the nose turns.
+## The pilot steers the crosshair (`aim_yaw`, `aim_pitch`) and sets a speed
+## (`speed_cmd`). The flight model's autopilot turns the hull (`orientation`)
+## so the active engine pushes the ship toward that velocity. Motion is real
+## momentum: `velocity` changes only through thrust, gravity, drag and
+## collisions.
 ##
 ## Axes: +Y up, the nose along local -Z, the right wing along local +X.
 
+## Which engine is driving the ship (named Drive because Engine is a Godot
+## singleton).
+enum Drive {
+	## Engine 1: thrust along the hull's up axis, like a helicopter.
+	LIFT,
+	## Engine 2: thrust along the nose, like an aeroplane (on the Phoenix,
+	## engine 1 keeps lifting as well).
+	FORWARD,
+	## Engine 2 turned to face the motion after a hard brake at speed.
+	FLIP,
+}
+
 var position: Vector3 = Vector3.ZERO
-## Speed along the nose, m/s (negative when reversing).
-var speed: float = 0.0
-var free: Vector3 = Vector3.ZERO
+## World-space velocity, m/s.
+var velocity: Vector3 = Vector3.ZERO
 var orientation: Quaternion = Quaternion.IDENTITY
+## Crosshair heading, radians about +Y. 0 faces -Z (north); positive turns
+## left (toward -X), like a rotation about +Y.
+var aim_yaw: float = 0.0
+## Crosshair pitch, radians. Positive is up.
+var aim_pitch: float = 0.0
+## The speed the pilot has chosen toward the crosshair, m/s. Negative backs
+## up (engine 1 only).
+var speed_cmd: float = 0.0
+var engine: Drive = Drive.LIFT
+## Seconds left of changing over from one engine to the other (no thrust).
+var switch_timer: float = 0.0
 ## Litres.
 var fuel: float = 0.0
 ## 0..1, shown as shield.
@@ -24,34 +44,46 @@ var health: float = 1.0
 var drift_active: bool = false
 ## Seconds until drift can start again.
 var drift_cooldown: float = 0.0
-## Seconds left of turning velocity back to the nose.
-var drift_blend: float = 0.0
 var underwater: bool = false
 var destroyed: bool = false
 ## Seed for speed jitter. Part of the state so step() stays pure.
 var rng: int = 1
 
 
+## A ship at rest at `p_position`, facing and aiming along `heading_rad`
+## (0 faces north, -Z; positive turns east).
 static func make(p_position: Vector3, heading_rad: float, tuning: Tuning, p_rng: int) -> ShipState:
 	var s := ShipState.new()
 	s.position = p_position
 	s.orientation = Quaternion(Vector3.UP, -heading_rad)
+	s.aim_yaw = -heading_rad
 	s.fuel = tuning.fuel_capacity
 	s.rng = p_rng | 1
 	return s
 
 
+## Start moving along the nose at `speed`, on the engine that suits it.
+func launch(speed: float, tuning: Tuning) -> void:
+	velocity = forward() * speed
+	speed_cmd = speed
+	engine = Drive.FORWARD if speed >= tuning.forward_min_speed else Drive.LIFT
+	switch_timer = 0.0
+
+
 func copy() -> ShipState:
 	var s := ShipState.new()
 	s.position = position
-	s.speed = speed
-	s.free = free
+	s.velocity = velocity
 	s.orientation = orientation
+	s.aim_yaw = aim_yaw
+	s.aim_pitch = aim_pitch
+	s.speed_cmd = speed_cmd
+	s.engine = engine
+	s.switch_timer = switch_timer
 	s.fuel = fuel
 	s.health = health
 	s.drift_active = drift_active
 	s.drift_cooldown = drift_cooldown
-	s.drift_blend = drift_blend
 	s.underwater = underwater
 	s.destroyed = destroyed
 	s.rng = rng
@@ -70,41 +102,31 @@ func right() -> Vector3:
 	return orientation * Vector3.RIGHT
 
 
-## Total velocity in world space.
-func velocity() -> Vector3:
-	return forward() * speed + free
+## Unit vector toward the crosshair.
+func aim() -> Vector3:
+	return aim_basis() * Vector3.FORWARD
 
 
-## Set the total velocity: the part along the nose becomes `speed`, the rest
-## `free`.
-func set_velocity(v: Vector3) -> void:
-	var fwd := forward()
-	speed = v.dot(fwd)
-	free = v - fwd * speed
+## The crosshair's frame: -Z toward the crosshair, +Y as close to up as the
+## aim allows. The chase camera uses it.
+func aim_basis() -> Basis:
+	return aim_basis_of(aim_yaw, aim_pitch)
 
 
-## True while drifting or blending back afterwards: the only times motion may
-## point sideways from the nose.
-func sideways_allowed() -> bool:
-	return drift_active or drift_blend > 0.0
+static func aim_basis_of(yaw: float, pitch: float) -> Basis:
+	return Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 
 
-## Set the total velocity without any sideways slide: the result moves only
-## along the nose plus straight up or down. The vertical part of `v` is kept,
-## the horizontal part only as far as it lies along the nose's heading.
-func set_velocity_on_nose(v: Vector3) -> void:
-	var fwd := forward()
-	var h := Vector3(fwd.x, 0.0, fwd.z)
-	var h_len := h.length()
-	var along := 0.0
-	if h_len > 1e-6:
-		# Capped so a near-vertical nose can't turn a nudge into a rocket.
-		var lim := v.length()
-		along = clampf(v.dot(h / h_len) / h_len, -lim, lim)
-	speed = along
-	free = Vector3(0.0, v.y - fwd.y * along, 0.0)
+## Unit vector toward the crosshair's heading, level with the horizon.
+func aim_heading() -> Vector3:
+	return Basis(Vector3.UP, aim_yaw) * Vector3.FORWARD
 
 
-## Signed speed along the nose of the total velocity.
+## Signed speed toward the crosshair.
+func aim_speed() -> float:
+	return velocity.dot(aim())
+
+
+## Signed speed along the nose.
 func forward_speed() -> float:
-	return velocity().dot(forward())
+	return velocity.dot(forward())

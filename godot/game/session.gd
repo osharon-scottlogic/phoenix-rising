@@ -20,6 +20,10 @@ var scenario: ScenarioDef
 var target: Vector3 = Vector3.ZERO
 var ship_id: int = 0
 var seat: int = 0
+## The ship type the player asks for when joining.
+var ship_choice: String = ""
+## The ship type the server gave us, with the server's numbers.
+var ship_def: ShipDef = ShipDef.baseline()
 ## Latest snapshot of every ship, by id.
 var ships: Dictionary[int, ShipSnapshot] = {}
 var finished: bool = false
@@ -32,7 +36,7 @@ static func local(id: String) -> Session:
 		return null
 	var s := Session.new()
 	s.scenario = scenario_def
-	var server := SimServer.new(scenario_def, 1)
+	var server := SimServer.new(scenario_def, 1, ScenarioLibrary.ships())
 	var c := server.connect_client()
 	s.local_server = server
 	s.transport = LocalTransport.new(
@@ -49,7 +53,7 @@ static func remote(p_transport: Object) -> Session:
 
 
 func join(display_name: String) -> void:
-	_send(Protocol.hello(display_name))
+	_send(Protocol.hello(display_name, Protocol.PROTOCOL_VERSION, ship_choice))
 	receive()
 
 
@@ -97,6 +101,11 @@ func _apply(msg: Dictionary) -> void:
 				if parsed != null:
 					scenario = parsed
 			target = Protocol.array_to_vec(msg.get("target"))
+			var def_dict: Variant = msg.get("ship_def")
+			if def_dict is Dictionary:
+				var def := ShipDef.from_dict(str(msg.get("ship_type", "")), def_dict)
+				if def != null:
+					ship_def = def
 			welcomed.emit()
 		Protocol.REFUSED:
 			refused.emit(str(msg.get("reason", "Refused by the server.")))

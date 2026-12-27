@@ -19,6 +19,8 @@ var atmosphere: Atmosphere
 var hud: Hud
 var instruments: Instruments
 var _ships: Dictionary[int, ShipView] = {}
+## Ship types seen in snapshots, by id, for their models and lengths.
+var _ship_defs: Dictionary[String, ShipDef] = {}
 var _terrain: Terrain
 var _world: Node3D
 
@@ -27,7 +29,9 @@ func start(p_session: Session, p_quality: int, invert_pitch: bool) -> void:
 	session = p_session
 	quality = p_quality
 	input.invert_pitch = invert_pitch
+	session.ship_choice = AppState.settings.ship
 	session.join(AppState.settings.display_name)
+	var tuning := session.ship_def.tuning
 	var scenario := session.scenario
 	var map := scenario.map
 	_terrain = Terrain.new(map.terrain)
@@ -58,6 +62,7 @@ func start(p_session: Session, p_quality: int, invert_pitch: bool) -> void:
 
 	camera = ChaseCamera.new()
 	camera.maze = map.maze
+	camera.ship_length = tuning.length
 	add_child(camera)
 	camera.make_current()
 
@@ -69,9 +74,11 @@ func start(p_session: Session, p_quality: int, invert_pitch: bool) -> void:
 	hud.ground = _terrain
 	hud.target = session.target
 	hud.target_radius = scenario.goal_radius
+	hud.tuning = tuning
 	layer.add_child(hud)
 	instruments = Instruments.new()
 	instruments.session = session
+	instruments.tuning = tuning
 	instruments.quality = quality
 	layer.add_child(instruments)
 
@@ -128,8 +135,9 @@ func _place() -> void:
 		if view == null:
 			view = ShipView.new()
 			_world.add_child(view)
-			view.setup("pixie", PAINTS[(id - 1) % PAINTS.size()], quality,
-				session.scenario.map.maze != null)
+			var def := _ship_def(snap.type)
+			view.setup(def.model, PAINTS[(id - 1) % PAINTS.size()], quality,
+				session.scenario.map.maze != null, def.tuning.length)
 			_ships[id] = view
 			view.show_snapshot(snap)
 			view.reset_physics_interpolation()
@@ -139,8 +147,18 @@ func _place() -> void:
 			_ships[id].queue_free()
 			_ships.erase(id)
 	var mine: ShipView = _ships.get(session.ship_id)
-	if mine != null:
-		camera.follow(mine.global_transform)
+	var me := session.me()
+	if mine != null and me != null:
+		camera.follow(mine.global_position, me.aim_basis())
+
+
+func _ship_def(type: String) -> ShipDef:
+	if type == session.ship_def.id:
+		return session.ship_def
+	if not _ship_defs.has(type):
+		var def := ScenarioLibrary.load_ship(type) if type != "" else null
+		_ship_defs[type] = def if def != null else ShipDef.baseline()
+	return _ship_defs[type]
 
 
 func _on_impact(damage: float, water: bool, from: Vector3) -> void:

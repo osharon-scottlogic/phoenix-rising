@@ -10,8 +10,9 @@ extends RefCounted
 ## Rules: pure. No nodes, no I/O. Bump PROTOCOL_VERSION whenever a message
 ## changes shape.
 
-## Checked on connect. The Bevy version ended at 3.
-const PROTOCOL_VERSION: int = 4
+## Checked on connect. The Bevy version ended at 3. 5: crosshair controls,
+## two engines, ship types.
+const PROTOCOL_VERSION: int = 5
 
 # Client -> server
 const HELLO := "hello"
@@ -31,8 +32,10 @@ const TARGET_REACHED := "target_reached"
 const DESTROYED := "destroyed"
 
 
-static func hello(name: String, protocol: int = PROTOCOL_VERSION) -> Dictionary:
-	return {"type": HELLO, "protocol": protocol, "name": name}
+## `ship` is the ship type the player picked (data/ships/<ship>.json); the
+## server falls back to the scenario's first ship if it isn't allowed.
+static func hello(name: String, protocol: int = PROTOCOL_VERSION, ship: String = "") -> Dictionary:
+	return {"type": HELLO, "protocol": protocol, "name": name, "ship": ship}
 
 
 static func controls(tick: int, ship: int, seat: int, c: Controls) -> Dictionary:
@@ -47,8 +50,10 @@ static func leave() -> Dictionary:
 	return {"type": LEAVE}
 
 
+## `ship_def` is the flown ship type's data file, as parsed JSON, so the
+## client shows the server's numbers.
 static func welcome(player: int, ship: int, seat: int, seat_kind: String, scenario: Dictionary,
-		target: Vector3, tick_hz: int) -> Dictionary:
+		target: Vector3, tick_hz: int, ship_type: String = "", ship_def: Dictionary = {}) -> Dictionary:
 	return {
 		"type": WELCOME,
 		"protocol": PROTOCOL_VERSION,
@@ -59,6 +64,8 @@ static func welcome(player: int, ship: int, seat: int, seat_kind: String, scenar
 		"scenario": scenario,
 		"target": vec_to_array(target),
 		"tick_hz": tick_hz,
+		"ship_type": ship_type,
+		"ship_def": ship_def,
 	}
 
 

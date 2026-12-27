@@ -81,5 +81,6 @@
   "goal": { "type": "reach_target", "x": 40.0, "z": 0.0, "y": 160.0, "hover": 0.0, "radius": 20.0 },
   "spawn": [-160.0, -160.0, 20.0],
   "spawn_heading_deg": 90.0,
-  "spawn_speed": 15.0
+  "spawn_speed": 15.0,
+  "ships": ["pixie", "hornet", "phoenix", "wyvern"]
 }

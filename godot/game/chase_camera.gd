@@ -1,34 +1,37 @@
 class_name ChaseCamera
 extends Camera3D
-## Rigidly locked behind and above the ship, looking a little ahead of its
-## nose (ported from the Bevy chase camera). In tunnels the boom shortens so
-## the camera never ends up inside the rock. Hits shake it briefly.
+## Behind and above the ship, looking along the crosshair, so the crosshair
+## stays in the centre of the screen while the ship swings round to follow it
+## (GAME_MECHANICS.md section 4). The boom grows with the ship. In tunnels it
+## shortens so the camera never ends up inside the rock. Hits shake it
+## briefly.
 
 const BEHIND: float = 24.0
 const ABOVE: float = 7.0
-const LOOK_AHEAD: float = 30.0
 const OFFSET: Vector3 = Vector3(0, ABOVE, BEHIND)
+## The ship length the offset suits (the Pixie), metres.
+const BASE_LENGTH: float = 8.0
 
 var maze: Maze
+## The followed ship's length, metres.
+var ship_length: float = BASE_LENGTH
 var _shake: float = 0.0
-var _tilt: Basis
 
 
 func _ready() -> void:
 	fov = 70.0
 	near = 0.1
 	far = 20000.0
-	var look := Vector3(0, 0, -LOOK_AHEAD) - OFFSET
-	_tilt = Basis.looking_at(look, Vector3.UP)
 
 
-## Place behind the ship. Called every fixed tick after the ship moves.
-func follow(ship: Transform3D) -> void:
-	var boom := ship.basis * OFFSET
+## Place behind the ship, looking along the crosshair frame `aim`. Called
+## every fixed tick after the ship moves.
+func follow(ship: Vector3, aim: Basis) -> void:
+	var boom := aim * OFFSET * maxf(ship_length / BASE_LENGTH, 1.0)
 	var reach := 1.0
 	if maze != null:
-		reach = _clear_boom(ship.origin, boom)
-	global_transform = Transform3D(ship.basis * _tilt, ship.origin + boom * reach)
+		reach = _clear_boom(ship, boom)
+	global_transform = Transform3D(aim, ship + boom * reach)
 
 
 func shake(amount: float) -> void:

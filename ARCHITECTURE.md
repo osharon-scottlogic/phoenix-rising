@@ -216,8 +216,9 @@ The only clients are this Godot game and the arena app.
 
 - One input script converts keyboard, mouse and gamepad into a per-tick
   `Controls` value, using Godot input actions so keys can be rebound:
-  - `pitch` (nose up/down), `roll` (left/right): analog axes, keyboard input
-    smoothed
+  - `pitch` (crosshair up/down), `yaw` (crosshair left/right): analog axes,
+    keyboard input smoothed. They move the crosshair; the flight model's
+    autopilot turns the ship (`GAME_MECHANICS.md` section 4)
   - `gas`, `brake`: **separate** buttons, never merged into one axis (both
     held = drift, interpreted by the flight model)
   - `fire`, `switch_weapon`: buttons

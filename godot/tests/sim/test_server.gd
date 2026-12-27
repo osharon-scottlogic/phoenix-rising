@@ -43,8 +43,9 @@ func test_flying_into_the_target_wins_and_restart_resets() -> void:
 	var s := server.world.ships[1].state
 	s.position = target + Vector3(0, 0, 60)
 	s.orientation = Quaternion.IDENTITY
-	s.speed = 50
-	s.free = Vector3.ZERO
+	s.aim_yaw = 0.0
+	s.aim_pitch = 0.0
+	s.launch(50, server.world.ships[1].tuning())
 	var won := false
 	for _i in 240:
 		server.tick()
@@ -97,6 +98,23 @@ func test_players_cannot_fly_someone_elses_ship() -> void:
 	server.handle(b, Protocol.hello("b"))
 	server.handle(b, Protocol.controls(0, 1, 0, Controls.make(0, 0, true)))
 	assert_false(server.world.ships[1].seats[0].controls.gas)
+
+
+func test_players_fly_the_ship_they_pick_if_the_scenario_allows_it() -> void:
+	var ships := ScenarioLibrary.ships()
+	var server := SimServer.new(ScenarioLibrary.load_scenario("first-flight"), 1, ships)
+	var c := server.connect_client()
+	server.handle(c, wire(Protocol.hello("p", Protocol.PROTOCOL_VERSION, "phoenix")))
+	var welcome: Dictionary = wire(server.take_outbox(c)[0])
+	assert_eq(welcome["ship_type"], "phoenix")
+	assert_eq(ShipDef.from_dict("phoenix", welcome["ship_def"]).tuning.both_engines, true)
+	assert_eq(server.world.ships[1].def.id, "phoenix")
+	assert_eq(server.world.snapshots()[0].type, "phoenix")
+
+	var tunnels := SimServer.new(ScenarioLibrary.load_scenario("hollow-core"), 1, ships)
+	var d := tunnels.connect_client()
+	tunnels.handle(d, Protocol.hello("q", Protocol.PROTOCOL_VERSION, "behemoth"))
+	assert_eq(tunnels.world.ships[1].def.id, "pixie", "too big for the tunnels: the first allowed ship")
 
 
 func test_local_transport_carries_messages_both_ways() -> void:
@@ -183,7 +201,7 @@ func test_hollow_core_spawn_and_target_are_open_and_joined() -> void:
 	var w := server.world
 	var maze := w.scenario.map.maze
 	var spawn := w.ships[1].state.position
-	var r := w.tuning.hull_radius
+	var r := w.ships[1].tuning().hull_radius
 	assert_true(maze.sphere_contact(spawn, r).is_empty(), "spawn touches rock")
 	assert_true(maze.sphere_contact(w.target, r).is_empty(), "target touches rock")
 	var start := maze.cell(spawn)

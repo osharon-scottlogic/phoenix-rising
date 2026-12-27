@@ -10,10 +10,10 @@ const DEADZONE: float = 0.1
 
 ## Action name -> default keys and joypad buttons.
 const KEYS: Dictionary = {
-	"nose_down": [KEY_W, KEY_UP],
-	"nose_up": [KEY_S, KEY_DOWN],
-	"roll_left": [KEY_A, KEY_LEFT],
-	"roll_right": [KEY_D, KEY_RIGHT],
+	"aim_down": [KEY_W, KEY_UP],
+	"aim_up": [KEY_S, KEY_DOWN],
+	"aim_left": [KEY_A, KEY_LEFT],
+	"aim_right": [KEY_D, KEY_RIGHT],
 	"gas": [KEY_SPACE, KEY_K],
 	"brake": [KEY_SHIFT, KEY_J],
 	"fire": [KEY_F, KEY_ENTER],
@@ -66,13 +66,13 @@ func read(dt: float) -> Controls:
 	if not captured:
 		_current = Controls.neutral()
 		return _current
-	var key_pitch := _axis("nose_down", "nose_up")
+	var key_pitch := _axis("aim_down", "aim_up")
 	if invert_pitch:
 		key_pitch = -key_pitch
-	var key_roll := _axis("roll_left", "roll_right")
+	var key_yaw := _axis("aim_left", "aim_right")
 	var c := Controls.new()
 	c.pitch = _ramp(_current.pitch, key_pitch, dt)
-	c.roll = _ramp(_current.roll, key_roll, dt)
+	c.yaw = _ramp(_current.yaw, key_yaw, dt)
 	c.gas = Input.is_action_pressed("gas")
 	c.brake = Input.is_action_pressed("brake")
 	c.fire = Input.is_action_pressed("fire")
@@ -80,11 +80,11 @@ func read(dt: float) -> Controls:
 	for pad in Input.get_connected_joypads():
 		var stick_y := Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)
 		var stick_x := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
-		# Stick back (positive y) pulls the nose up.
+		# Stick back (positive y) moves the crosshair up.
 		if absf(stick_y) > DEADZONE:
 			c.pitch = -stick_y if invert_pitch else stick_y
 		if absf(stick_x) > DEADZONE:
-			c.roll = stick_x
+			c.yaw = stick_x
 	_current = c.sanitised()
 	return _current
 

@@ -193,6 +193,7 @@ func _on_joined(transport: WebRtcTransport) -> void:
 		_session = null
 		_say(reason))
 	_welcome_deadline = Time.get_ticks_msec() + WELCOME_TIMEOUT_MS
+	_session.ship_choice = AppState.settings.ship
 	_session.join(AppState.settings.display_name)
 
 

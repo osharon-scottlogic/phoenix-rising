@@ -1,0 +1,22 @@
+{
+  "name": "Pixie",
+  "class": "Interceptor",
+  "model": "pixie",
+  "length": 8.0,
+  "hull": {
+    "hull_radius": 2.0,
+    "max_speed": 140.0,
+    "max_reverse": 30.0,
+    "lift_thrust": 28.0,
+    "lift_top_speed": 35.0,
+    "forward_thrust": 30.0,
+    "forward_min_speed": 30.0,
+    "both_engines": false,
+    "engine_switch_time": 0.5,
+    "turn_rate": 3.2,
+    "aim_rate": 1.9,
+    "health": 0.5,
+    "fuel_capacity": 70.0,
+    "fuel_burn": 1.12
+  }
+}
