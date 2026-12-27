@@ -23,8 +23,10 @@ var _next_player: int = 1
 var _snapshot_interval: int = 1
 
 
-func _init(scenario: ScenarioDef, snapshot_interval: int = 1) -> void:
-	world = SimWorld.new(scenario)
+## `ship_defs`: the ship types players may pick (see SimWorld).
+func _init(scenario: ScenarioDef, snapshot_interval: int = 1,
+		ship_defs: Dictionary[String, ShipDef] = {}) -> void:
+	world = SimWorld.new(scenario, ship_defs)
 	_snapshot_interval = maxi(snapshot_interval, 1)
 
 
@@ -77,12 +79,12 @@ func _hello(client: Client, msg: Dictionary) -> void:
 		return
 	client.player = _next_player
 	_next_player += 1
-	client.ship = world.spawn_ship()
+	client.ship = world.spawn_ship(str(msg.get("ship", "")))
 	client.seat = 0
 	var ship := world.ships[client.ship]
 	ship.seats[0].occupant = client.player
 	client.outbox.append(Protocol.welcome(client.player, client.ship, 0, ship.seats[0].kind,
-		world.scenario.source, world.target, SimWorld.TICK_HZ))
+		world.scenario.source, world.target, SimWorld.TICK_HZ, ship.def.id, ship.def.source))
 	client.outbox.append(Protocol.snapshot(world.tick, world.snapshots()))
 
 

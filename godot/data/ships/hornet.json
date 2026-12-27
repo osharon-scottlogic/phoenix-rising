@@ -1,0 +1,22 @@
+{
+  "name": "Hornet",
+  "class": "Fighter",
+  "model": "hornet",
+  "length": 12.0,
+  "hull": {
+    "hull_radius": 3.0,
+    "max_speed": 110.0,
+    "max_reverse": 25.0,
+    "lift_thrust": 24.0,
+    "lift_top_speed": 30.0,
+    "forward_thrust": 24.0,
+    "forward_min_speed": 25.0,
+    "both_engines": false,
+    "engine_switch_time": 0.5,
+    "turn_rate": 2.5,
+    "aim_rate": 1.6,
+    "health": 1.0,
+    "fuel_capacity": 100.0,
+    "fuel_burn": 1.6
+  }
+}

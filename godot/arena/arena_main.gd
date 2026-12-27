@@ -86,7 +86,7 @@ func _open_arena() -> void:
 		if scenario == null:
 			_say("Scenario %s is missing." % _scenario_id)
 			return
-		_server = SimServer.new(scenario, SNAPSHOT_INTERVAL)
+		_server = SimServer.new(scenario, SNAPSHOT_INTERVAL, ScenarioLibrary.ships())
 		_host = ArenaHost.new()
 		_host.admit = _admit
 		_host.registered.connect(func(id: String) -> void:

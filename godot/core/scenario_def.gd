@@ -23,6 +23,9 @@ var spawn: Vector3 = Vector3.ZERO
 var spawn_heading_deg: float = 0.0
 ## Forward speed at spawn, m/s.
 var spawn_speed: float = 0.0
+## Ship types allowed here, best first (SHIPS.md section 3). Empty allows
+## every ship.
+var ships: Array[String] = []
 
 
 ## Returns null when the data is not a valid scenario.
@@ -49,7 +52,16 @@ static func from_dict(d: Dictionary) -> ScenarioDef:
 	s.spawn = Vector3(float(sp[0]), float(sp[1]), float(sp[2]))
 	s.spawn_heading_deg = float(d.get("spawn_heading_deg", 0.0))
 	s.spawn_speed = float(d.get("spawn_speed", 0.0))
+	var allowed: Variant = d.get("ships", [])
+	if allowed is Array:
+		for id: Variant in allowed:
+			s.ships.append(str(id))
 	return s
+
+
+## Whether a ship type may fly here.
+func allows(ship_type: String) -> bool:
+	return ships.is_empty() or ships.has(ship_type)
 
 
 static func from_json(text: String) -> ScenarioDef:

@@ -6,9 +6,19 @@ extends Node3D
 ##
 ## The model comes from assets/ships/<name>.glb (SHIPS.md section 8): +Y up,
 ## nose along -Z, `engine_*` empty nodes for exhausts, a `paint` material
-## tinted per player. Until the model exists, a simple stand-in is built.
+## tinted per player. A ship whose model doesn't exist yet is drawn with the
+## Pixie model scaled to its length (SHIPS.md section 3); with no model at
+## all, a simple stand-in is built.
+##
+## Engine 2 (forward) glows and flames from the exhausts; engine 1 (lift)
+## glows and flames from under the belly.
 
 const MODEL_PATH: String = "res://assets/ships/%s.glb"
+const STAND_IN_MODEL: String = "pixie"
+## The stand-in model's length, metres (SHIPS.md section 8).
+const STAND_IN_LENGTH: float = 8.0
+## Engine acceleration drawn at full glow, m/s².
+const FULL_GLOW: float = 24.0
 
 var paint_color: Color = Color(0.75, 0.18, 0.12)
 var _exhausts: Array[Node3D] = []
@@ -17,17 +27,28 @@ var _engine_lights: Array[OmniLight3D] = []
 var _glow_materials: Array[BaseMaterial3D] = []
 var _headlight: SpotLight3D
 var _thrust: float = 0.0
+var _lift: float = 0.0
+var _lift_flames: Array[GPUParticles3D] = []
+var _lift_light: OmniLight3D
 
 
-func setup(ship_name: String, paint: Color, quality: int, headlight: bool) -> void:
+## `model_name` is the ship's model under assets/ships/; `length` its length
+## in metres, used to scale a stand-in.
+func setup(model_name: String, paint: Color, quality: int, headlight: bool,
+		length: float = STAND_IN_LENGTH) -> void:
 	paint_color = paint
 	var model: Node3D
-	var path := MODEL_PATH % ship_name
+	var path := MODEL_PATH % model_name
+	var scale_by := 1.0
+	if not ResourceLoader.exists(path):
+		path = MODEL_PATH % STAND_IN_MODEL
+		scale_by = length / STAND_IN_LENGTH
 	if ResourceLoader.exists(path):
 		var scene: PackedScene = load(path)
 		model = scene.instantiate()
 	else:
 		model = _stand_in()
+	model.scale = Vector3.ONE * scale_by
 	add_child(model)
 	_tint_paint(model)
 	_find_exhausts(model)
@@ -40,6 +61,7 @@ func setup(ship_name: String, paint: Color, quality: int, headlight: bool) -> vo
 	for e in _exhausts:
 		_add_engine(e, quality, not has_nozzles)
 	_add_nav_lights(model)
+	_add_lift_engine(model, quality)
 	if headlight:
 		_headlight = SpotLight3D.new()
 		var anchor := model.find_child("headlight", true, false) as Node3D
@@ -63,14 +85,17 @@ func setup(ship_name: String, paint: Color, quality: int, headlight: bool) -> vo
 func show_snapshot(s: ShipSnapshot) -> void:
 	global_transform = Transform3D(Basis(s.rotation), s.position)
 	visible = not s.destroyed
-	var nose := s.rotation * Vector3.FORWARD
-	# Engine output: gas glows bright, brake dims, coasting idles.
-	var target := clampf(s.thrust.dot(nose) / 24.0, -1.0, 1.0)
-	_thrust = target
+	_thrust = clampf(s.push.length() / FULL_GLOW, 0.0, 1.0)
+	_lift = clampf(s.lift.length() / FULL_GLOW, 0.0, 1.0)
 
 
 func _process(delta: float) -> void:
-	var level := maxf(_thrust, 0.0)
+	if _lift_light != null:
+		_lift_light.light_energy = _lift * 3.0
+	for f in _lift_flames:
+		f.emitting = _lift > 0.02
+		f.amount_ratio = 0.15 + _lift * 0.85
+	var level := _thrust
 	for m in _glow_materials:
 		m.emission_energy_multiplier = lerpf(m.emission_energy_multiplier, 2.0 + level * 14.0,
 			clampf(delta * 10.0, 0.0, 1.0))
@@ -140,6 +165,24 @@ func _add_disc(at: Node3D) -> void:
 	disc.material_override = glow
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	at.add_child(disc)
+
+
+## Engine 1: a glow and (Medium and up) a downward flame under the belly.
+func _add_lift_engine(model: Node3D, quality: int) -> void:
+	var belly := Node3D.new()
+	belly.position = Vector3(0, -0.6, 0.4)
+	# The flame script emits along +Z: turn it to point down.
+	belly.rotation_degrees = Vector3(90, 0, 0)
+	model.add_child(belly)
+	_lift_light = OmniLight3D.new()
+	_lift_light.light_color = Color(0.5, 0.72, 1.0)
+	_lift_light.omni_range = 10.0
+	_lift_light.light_energy = 0.0
+	belly.add_child(_lift_light)
+	if quality == Settings.Quality.LOW:
+		return
+	_add_flame(belly, quality)
+	_lift_flames.append(_flames.pop_back())
 
 
 func _add_flame(at: Node3D, quality: int) -> void:

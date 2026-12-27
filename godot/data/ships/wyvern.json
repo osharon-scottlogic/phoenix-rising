@@ -1,0 +1,22 @@
+{
+  "name": "Wyvern",
+  "class": "Frigate",
+  "model": "wyvern",
+  "length": 40.0,
+  "hull": {
+    "hull_radius": 9.0,
+    "max_speed": 75.0,
+    "max_reverse": 15.0,
+    "lift_thrust": 16.0,
+    "lift_top_speed": 22.0,
+    "forward_thrust": 18.0,
+    "forward_min_speed": 18.0,
+    "both_engines": false,
+    "engine_switch_time": 0.6,
+    "turn_rate": 1.25,
+    "aim_rate": 1.0,
+    "health": 4.0,
+    "fuel_capacity": 250.0,
+    "fuel_burn": 4.0
+  }
+}

@@ -2,9 +2,10 @@ class_name Instruments
 extends Control
 ## The two instrument spheres in the bottom corners (GAME_MECHANICS.md 11).
 ##
-## - Left, thrust sphere: the ship in its current pitch and roll, the
-##   engines' thrust as an arrow with its x, y and z parts, gravity for
-##   comparison, and a red glow on the side the ship was hit from.
+## - Left, thrust sphere: the ship in its current pitch and roll, each
+##   engine's thrust (lift in cyan, forward in orange), their total as an
+##   arrow with its x, y and z parts, gravity for comparison, and a red glow
+##   on the side the ship was hit from.
 ## - Right, sonar sphere: the ship at the centre, with ground, wall, ceiling
 ##   and water echoes joined into a wire mesh, and other ships within range.
 ##   What the sonar can sense is decided by core's Sonar.scan.
@@ -21,6 +22,8 @@ const EYE := Vector3(1.7, 1.5, 2.5)
 const HIT_GLOW: float = 1.5
 const THRUST_COLOUR := Color(0.6, 0.85, 1.0)
 const SONAR_COLOUR := Color(0.5, 1.0, 0.7)
+const LIFT_COLOUR := Color(0.3, 0.95, 1.0)
+const PUSH_COLOUR := Color(1.0, 0.6, 0.2)
 const MODEL_PATH: String = "res://assets/ships/pixie.glb"
 const SHIP_SCALE: float = 0.09
 
@@ -258,8 +261,8 @@ func _draw_thrust(me: ShipSnapshot, frame: Basis) -> void:
 	else:
 		_wire_ship(l, attitude)
 	var facing := EYE.normalized()
-	var full := maxf(tuning.thrust, tuning.brake) / 0.95
-	var t := frame * me.thrust / full
+	var full := tuning.max_thrust() / 0.95
+	var t := frame * me.thrust() / full
 	if t.length() > 1e-3:
 		l.arrow(Vector3.ZERO, t, Color.WHITE, 0.12, facing)
 		for part: Array in [[Vector3(t.x, 0, 0), Color(1.0, 0.3, 0.3)],
@@ -268,6 +271,11 @@ func _draw_thrust(me: ShipSnapshot, frame: Basis) -> void:
 			var v: Vector3 = part[0]
 			if v.length() > 0.02:
 				l.arrow(Vector3.ZERO, v, part[1], 0.08, facing)
+	# Each engine on its own: lift (engine 1) and forward (engine 2).
+	for engine: Array in [[me.lift, LIFT_COLOUR], [me.push, PUSH_COLOUR]]:
+		var e := frame * (engine[0] as Vector3) / full
+		if e.length() > 0.02:
+			l.arrow(Vector3.ZERO, e, engine[1], 0.1, facing)
 	var gravity := FlightModel.G * session.scenario.map.gravity / full
 	if gravity > 0.0:
 		l.arrow(Vector3.ZERO, Vector3.DOWN * gravity, Color(0.7, 0.7, 0.7, 0.6), 0.08, facing)
@@ -278,8 +286,9 @@ func _draw_thrust(me: ShipSnapshot, frame: Basis) -> void:
 			var angle := 0.04 + i * 0.06
 			l.circle(d * cos(angle), d, sin(angle), Color(1.0, 0.1, 0.05, a * (1.0 - i * 0.1)), 32)
 	l.finish()
-	var shown := frame * me.thrust
-	_thrust.label.text = "THRUST m/s²\nx %+5.1f  y %+5.1f  z %+5.1f" % [shown.x, shown.y, -shown.z]
+	var shown := frame * me.thrust()
+	_thrust.label.text = "THRUST m/s²  %s\nx %+5.1f  y %+5.1f  z %+5.1f" % [
+		Hud.engine_label(me, tuning), shown.x, shown.y, -shown.z]
 
 
 func _wire_ship(l: LineSketch, attitude: Basis) -> void:
