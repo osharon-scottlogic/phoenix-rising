@@ -1,80 +1,57 @@
 # Phoenix Rising
 
-A 3D spaceship flyer over procedurally generated terrain and through tunnel mazes,
-with a realistic look. A desktop game for Windows, macOS and Linux, built with
-Godot 4.
+A vibe-coded arcade 3D flyer over procedurally generated terrain, in the browser.
+Rust + Bevy compiled to WebAssembly, with a thin TypeScript shell. Play alone, host a
+multiplayer game from your own browser tab, or join someone else's.
 
-> **In progress.** The game is being rebuilt in Godot 4 under `godot/`. The previous
-> Rust + Bevy browser version still lives in `crates/` and `web/` until the Godot
-> version catches up.
+> A Godot 4 desktop version was tried and set aside after user testing showed players
+> prefer the browser. It is kept on the [`godot-version`](https://github.com/osharon-scottlogic/phoenix-rising/tree/godot-version) branch
+> for reference.
 
-- Design: [ARCHITECTURE.md](ARCHITECTURE.md), [GAME_MECHANICS.md](GAME_MECHANICS.md) and [SHIPS.md](SHIPS.md)
+- Design: [ARCHITECTURE.md](ARCHITECTURE.md), [GAME_MECHANICS.md](GAME_MECHANICS.md),
+  [SHIPS.md](SHIPS.md) and, for multiplayer, [RENDEZVOUS.md](RENDEZVOUS.md)
 - Rules for contributors and AI assistants: [CLAUDE.md](CLAUDE.md)
 
-## Play
+## Play locally
 
-Download the latest build for your system from the project's download page (GitHub
-Pages) or the latest GitHub Release.
+Needs Rust (the toolchain in `rust-toolchain.toml` installs itself), Node 22 and
+`wasm-bindgen-cli` 0.2.131 (`cargo install wasm-bindgen-cli --version 0.2.131 --locked`).
+Or open the repo in a GitHub Codespace, which sets all of that up.
 
-- **Windows**: unzip and run `PhoenixRising.exe`.
-- **macOS**: unzip and move the app to Applications. The build isn't notarised yet, so
-  macOS blocks the first launch. Try to open it once, then go to System Settings >
-  Privacy & Security and click **Open Anyway**.
-- **Linux**: unzip and run `PhoenixRising.x86_64`.
+```sh
+(cd web && npm ci)
+scripts/build-wasm.sh --dev      # faster build; drop --dev for an optimised one
+cd web && npm run dev            # http://localhost:5173
+```
 
 ### Controls
 
 | Keys | Action |
 |---|---|
-| W / S or ↑ / ↓ | Crosshair down / up |
-| A / D or ← / → | Crosshair left / right |
+| W / S or ↑ / ↓ | Nose down / up |
+| A / D or ← / → | Roll left / right |
 | Space or K | Gas |
-| Shift or J | Brake (reverse at low speed; a hard brake at high speed flips the ship) |
+| Shift or J | Brake (and reverse) |
 | Gas + brake | Drift |
 | P | Pause |
 | Esc | Release the controls (click the view to take them back) |
 | Gamepad | Left stick, RT gas, LT brake |
 
-## Develop
-
-Install [Godot 4.8](https://godotengine.org/download) (the standard build, not .NET) and
-[Git LFS](https://git-lfs.com), then:
-
-```sh
-git lfs pull
-godot --path godot            # open the editor; F5 runs the game
-```
-
 ## Multiplayer
 
-Players sign in with GitHub to a short-lived **rendezvous** server, which lists the open
-arenas and their player counts and connects players directly to the one they pick. After
-that, rendezvous is no longer needed. An **arena** is a desktop app that hosts the game.
-Download it from the same page, or run it from source:
+Planned (see [RENDEZVOUS.md](RENDEZVOUS.md)); not built yet.
 
-```sh
-scripts/fetch-webrtc.sh                     # once: the WebRTC extension (not committed)
-godot --path godot res://arena/arena.tscn -- --rendezvous wss://<rendezvous-url>
-```
+1. Someone starts a **rendezvous** server, usually in a GitHub Codespace, and shares its
+   `wss://` address.
+2. A player picks **Host a game** in the main menu. Their tab becomes the **arena**: it runs
+   the game for everyone and they play in it too. Keep that tab open and visible.
+3. Others pick **Join**, enter the rendezvous address, sign in with GitHub and pick the arena.
 
-## Rendezvous (finding multiplayer games)
-
-Players and arenas meet through a small, short-lived rendezvous server, then
-connect directly. To start one, [create a Codespace with the **Rendezvous** dev
-container configuration](https://codespaces.new/osharon-scottlogic/phoenix-rising?devcontainer_path=.devcontainer/rendezvous/devcontainer.json); it prints a `wss://` address to share. Details, the
-message protocol and running it locally: [RENDEZVOUS.md](RENDEZVOUS.md).
+The old native WebSocket server (`cargo run -p phoenix-server`) still builds but can't be
+joined from the client; it is retired once the browser arena works.
 
 ## Checks
 
-See [CLAUDE.md](CLAUDE.md#checks-before-a-pr). CI runs all of them on every pull request;
-merging to `main` publishes the desktop builds as a GitHub Release, updates the download
-page and the arena app.
-
-To build the downloads yourself, install the export templates and run the export script.
-The zips land in `build/dist/`:
-
-```sh
-scripts/install-godot.sh --templates   # Linux; elsewhere use the editor's template manager
-scripts/fetch-webrtc.sh
-scripts/export-desktop.sh
-```
+See [CLAUDE.md](CLAUDE.md#checks-before-a-pr). CI runs all of them on every pull
+request; merging to `main` deploys the client to GitHub Pages and, until the native server is
+retired, publishes its image to GHCR.

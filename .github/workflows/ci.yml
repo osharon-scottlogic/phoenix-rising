@@ -1,11 +1,9 @@
-# The merge bar from ARCHITECTURE.md section 14 for the Godot version:
-#   1. GUT unit tests on core/
+# The merge bar from ARCHITECTURE.md section 12:
+#   1. unit tests on the pure crates
 #   2. headless server test (12 bots, one simulated minute)
-#   3. headless smoke test
-#   4. layer check
-#   5. multiplayer end-to-end: rendezvous + headless arena + a player over WebRTC
-#   6. desktop exports of the game and the arena (Windows, macOS, Linux)
-# The frozen Rust + Bevy version keeps its own jobs until it is deleted.
+#   3. browser smoke test (Playwright)
+#   4. dependency-rule check
+# plus formatting, clippy and the TypeScript type check.
 name: CI
 
 on:
@@ -18,61 +16,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GODOT_VERSION: "4.8"
   CARGO_TERM_COLOR: always
   WASM_BINDGEN_VERSION: 0.2.131
 
 jobs:
-  godot:
-    name: Godot (layers, import, tests, smoke test)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          lfs: true
-      - run: python3 scripts/check-layers.py
-      - name: Install Godot ${{ env.GODOT_VERSION }}
-        run: |
-          curl -sSfL -o /tmp/godot.zip \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          sudo install /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
-      - name: Fetch the WebRTC extension
-        run: scripts/fetch-webrtc.sh
-      - name: Import assets
-        run: godot --headless --path godot --import 2>&1 | tee /tmp/import.log; ! grep -E "SCRIPT ERROR|Parse Error" /tmp/import.log
-      - name: Unit and server tests
-        run: godot --headless --path godot -s addons/gut/gut_cmdln.gd -gexit
-      - name: Smoke test
-        run: godot --headless --path godot -- --smoke-test
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: rendezvous/package-lock.json
-      - name: Multiplayer end-to-end (rendezvous, arena, a player over WebRTC)
-        run: scripts/test-multiplayer.sh
-
-  exports:
-    name: Godot desktop exports
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          lfs: true
-      - uses: actions/cache@v6
-        with:
-          path: ~/.local/share/godot/export_templates
-          key: godot-templates-${{ env.GODOT_VERSION }}
-      - name: Install Godot ${{ env.GODOT_VERSION }} and export templates
-        run: scripts/install-godot.sh --templates
-      - name: Fetch the WebRTC extension
-        run: scripts/fetch-webrtc.sh
-      - name: Import assets
-        run: godot --headless --path godot --import
-      - name: Export the game and the arena
-        run: scripts/export-desktop.sh
-
   rust:
     name: Rust (fmt, clippy, tests)
     runs-on: ubuntu-latest
@@ -122,20 +69,3 @@ jobs:
         working-directory: web
       - run: npx playwright test --trace off
         working-directory: web
-
-  rendezvous:
-    name: Rendezvous (type check, tests)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: rendezvous
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: rendezvous/package-lock.json
-      - run: npm ci
-      - run: npm run check
-      - run: npm test

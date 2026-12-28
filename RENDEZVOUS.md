@@ -1,16 +1,21 @@
 # Phoenix Rising: Rendezvous and arenas
 
-Status: agreed design. How players find an arena and get a direct connection
-to it. The game side is summarised in `ARCHITECTURE.md` section 10; this
-document owns the details.
+Status: agreed design for the browser version, **not built yet** on this branch. How players
+find an arena and get a direct connection to it. The game side is summarised in
+`ARCHITECTURE.md` section 10; this document owns the details.
+
+A rendezvous server, its Codespace setup and tests were built for the Godot version and
+live on the `godot-version` branch (`rendezvous/`, `.devcontainer/rendezvous/`). The
+messages below are the same ones, so that server can be brought across with small changes
+(section 4).
 
 ## 1. The pieces
 
 | Piece | What it is | Lifetime |
 |---|---|---|
 | **Rendezvous** | Small Node + TypeScript server (`rendezvous/`). Lists arenas and passes WebRTC signalling. | Short-lived, started for an ad-hoc session (usually in a Codespace) |
-| **Arena** | The Godot game in arena mode (`-- --arena --rendezvous <url>`). Runs the authoritative sim. | As long as its host wants |
-| **Player** | The Godot game. | One game |
+| **Arena** | A browser tab running the game in host mode (main menu > Host a game). Runs the authoritative `sim::Server`, and its host plays in the same tab. | As long as the tab stays open |
+| **Player** | The game in a browser tab (main menu > Join). | One game |
 
 Rendezvous never carries game traffic. It is only a meeting point.
 
@@ -22,7 +27,8 @@ Rendezvous never carries game traffic. It is only a meeting point.
 ## 2. Rules
 
 - Players and arenas connect to rendezvous over WebSocket (`wss://` in a
-  Codespace, `ws://` on localhost) and sign in with GitHub.
+  Codespace, `ws://` on localhost) and sign in with GitHub. The game is served
+  from HTTPS (GitHub Pages), so browsers only allow `wss://` or `ws://localhost`.
 - Rendezvous lists arenas with how many players each has.
 - A player picks an arena. Rendezvous passes the WebRTC offer, answer and ICE
   candidates between them. Once the data channel is open **the player closes
@@ -34,10 +40,13 @@ Rendezvous never carries game traffic. It is only a meeting point.
   symmetric NAT, some mobile and corporate networks), the join fails with a
   clear message. The game's settings accept extra ICE servers (for example a
   TURN server someone runs), which the player and the arena pass straight to
-  WebRTC; rendezvous is not involved.
+  the browser's `RTCPeerConnection`; rendezvous is not involved.
 - Default ICE server: `stun:stun.l.google.com:19302`.
 
 ## 3. Running a rendezvous in a Codespace
+
+These steps work once `rendezvous/` and `.devcontainer/rendezvous/` are brought across from
+`godot-version`.
 
 Codespaces forward TCP only, over HTTPS at
 `https://<codespace-name>-<port>.app.github.dev`. A port marked Public needs no
@@ -64,13 +73,21 @@ use `ws://localhost:8787`.
 ## 4. GitHub sign-in
 
 - The game uses GitHub's **OAuth device flow**: it shows a short code and
-  opens `https://github.com/login/device`; the player types the code there.
-  The device flow needs only the OAuth App's **client ID** (no secret), so the
-  ID can ship inside the game. The app must have "Enable Device Flow" ticked.
+  opens `https://github.com/login/device` in a new tab; the player types the
+  code there. The device flow needs only the OAuth App's **client ID** (no
+  secret). The app must have "Enable Device Flow" ticked.
+- GitHub's device-flow endpoints (`github.com/login/device/code` and
+  `github.com/login/oauth/access_token`) don't allow calls from a web page
+  (no CORS), so **rendezvous makes those two calls for the browser**:
+  `POST /auth/device` returns the user code and a device code, and
+  `POST /auth/token` with the device code returns the token once the player
+  has approved it. Rendezvous holds the client ID; it passes the token back
+  and keeps nothing. This is the change the Godot-era server needs.
 - The token is requested with **no scopes**, so it can only read public
   profile information. That matters because the rendezvous host, who could be
   anyone, sees the token.
-- The game stores the token in `user://` and reuses it until GitHub rejects it.
+- The game stores the token in `localStorage` and reuses it until GitHub
+  rejects it.
 - Rendezvous checks a token by calling `GET https://api.github.com/user` and
   uses the returned `login` and `id`. It never stores tokens.
 - Optional allow list: `RENDEZVOUS_ALLOW=alice,bob` lets only those logins in.
@@ -104,13 +121,13 @@ Nothing else is accepted before `welcome`. Sign-in must finish within 10 s.
 ```jsonc
 // → register once after welcome, then send again whenever anything changes
 {"type":"arena","name":"Canyon run","scenario":"hollow-core",
- "players":3,"max_players":12,"game_protocol":4}
+ "players":3,"max_players":12,"game_protocol":3}
 // ← once, after the first register
 {"type":"registered","arena_id":"a7"}
 
 // ← a player wants in
 {"type":"join_request","session":"s12","login":"octocat","github_id":583231}
-// → accept: the Godot peer id the player must use (2..), then the offer
+// → accept: the client id the arena gives this player (2..; the host is 1), then the offer
 {"type":"accept","session":"s12","peer_id":5}
 {"type":"signal","session":"s12","data":{"kind":"offer","sdp":"v=0..."}}
 // → or reject (full, banned, wrong game version...)
@@ -126,11 +143,11 @@ closes.
 // ← sent right after welcome, then again whenever the list changes
 {"type":"arenas","arenas":[
   {"arena_id":"a7","name":"Canyon run","host":"octocat",
-   "scenario":"hollow-core","players":3,"max_players":12,"game_protocol":4}]}
+   "scenario":"hollow-core","players":3,"max_players":12,"game_protocol":3}]}
 
 // → ask to join
 {"type":"join","arena_id":"a7"}
-// ← the arena accepted; create the WebRTC client with this peer id
+// ← the arena accepted; this is the player's client id in the arena
 {"type":"accepted","session":"s12","peer_id":5}
 // ← or not
 {"type":"rejected","session":"s12","reason":"arena is full"}
@@ -148,8 +165,9 @@ A player has at most one join in progress at a time.
 
 Rendezvous forwards `signal` messages unchanged to the other side of the
 session. The arena makes the offer and the player answers. `media`, `index`
-and `name` are the three values Godot's `ice_candidate_created` signal gives
-and `add_ice_candidate()` takes.
+and `name` carry a browser `RTCIceCandidate`'s `sdpMid`, `sdpMLineIndex` and
+`candidate` (the names are kept from the Godot version so the server needs no
+change).
 
 A session ends when the player closes its socket (normally right after its data
 channel opens), when either side disconnects, or after **30 s**, whichever
@@ -159,107 +177,65 @@ for every session, including after a player that connected fine closes its
 socket; it ignores it when that peer's data channel is already open, and
 otherwise drops the half-made connection.
 
-## 6. The Godot side
+## 6. The browser side
 
-The arena and the player both use Godot's `WebRTCMultiplayerPeer` as a plain
-packet pipe (no RPCs), with one `WebRTCPeerConnection` per player. The arena
-calls `create_server()`; a player calls `create_client(peer_id)` with the id
-from `accepted`. Snapshots and controls go unreliable-ordered, everything else
-reliable. Messages are the game protocol from `core/protocol.gd`, as JSON.
+Both the arena and the player use the browser's `RTCPeerConnection`, one per
+player, through `web-sys` in `crates/web`. Each connection carries two data
+channels, created by the arena with fixed ids (`negotiated: true`):
 
-Desktop Godot needs the `webrtc-native` GDExtension for this. It is ~130 MB in
-full, so it isn't committed: `scripts/fetch-webrtc.sh` downloads the pinned
-release into `godot/addons/webrtc/` (Windows x86_64, macOS, Linux x86_64,
-about 28 MB). Run it once before opening the project, and before any export.
+| Channel | Options | Carries |
+|---|---|---|
+| `reliable` (id 0) | ordered, reliable | hello, welcome, scenario, hits, kills, everything except the two below |
+| `fast` (id 1) | `ordered: true, maxRetransmits: 0` | snapshots (arena to player) and controls (player to arena) |
 
-### `net/` (players and arenas)
+Messages are the game protocol from `crates/protocol`, encoded the same way as
+in single-player. The player sends `hello` with `PROTOCOL_VERSION` once
+`reliable` opens; the arena refuses a mismatch with a clear message, as
+`ARCHITECTURE.md` section 10 says.
 
-All three are polled by their owner every frame and emit signals from inside
-`poll()`, so they work without the scene tree (except `GitHubAuth`, which
-needs `HTTPRequest`).
+### In `crates/web`
 
-```gdscript
-# net/rendezvous_client.gd: player side
-class_name RendezvousClient extends RefCounted
-signal signed_in(login: String)
-signal arenas_changed(arenas: Array[Dictionary])   # shapes as in "arenas"
-signal joined(transport: WebRtcTransport)          # data channel open; rendezvous closed
-signal join_failed(reason: String)                 # rejected, timeout, NAT; still signed in
-signal disconnected(reason: String)                # refused, lost, unreachable
-func connect_to(url: String, token: String, ice_servers := WebRtcTransport.DEFAULT_ICE_SERVERS) -> void
-func join(arena_id: String) -> void
-func leave() -> void
-func poll() -> void
+- **`RendezvousClient`** (player): connect to a URL with a token, list arenas,
+  join one. Hands over a connected `WebRtcTransport` and closes its
+  rendezvous socket.
+- **`WebRtcTransport`**: send and receive protocol messages over the two
+  channels. `game` uses it exactly like the in-process transport.
+- **`ArenaHost`** (arena): register, keep the listing's player count current,
+  answer join requests (full, wrong version, allow list), make offers, and map
+  each peer connection to a `sim::Server` client. The host's own ship is
+  client 1, on the in-process transport.
+- **`GitHubAuth`**: the device flow through rendezvous (section 4).
 
-# net/webrtc_transport.gd: what `joined` hands over; same calls as LocalTransport
-class_name WebRtcTransport extends RefCounted
-func send(msg: Dictionary) -> void
-func poll() -> Array[Dictionary]
-func close() -> void
-func is_open() -> bool
+All of them are polled once per frame, so no per-frame data crosses into
+TypeScript. The TS shell only drives the Host and Join screens through
+commands and events.
 
-# net/arena_host.gd: arena side
-class_name ArenaHost extends RefCounted
-signal registered(arena_id: String)
-signal player_connected(peer_id: int, login: String)
-signal player_disconnected(peer_id: int)
-signal rendezvous_lost(reason: String)             # games carry on, no new joins
-var admit: Callable                                # (login) -> "" to let in, or the reason not
-func start(url: String, token: String, info: Dictionary, ice_servers := ...) -> void
-func update_info(info: Dictionary) -> void         # e.g. player count changed
-func poll() -> Array[Dictionary]                   # [{"peer": int, "msg": Dictionary}]
-func send_to(peer_id: int, msg: Dictionary) -> void
-func kick(peer_id: int) -> void
+### Host a game (`web/` + `crates/web`)
 
-# net/github_auth.gd: device flow, token kept in user://github.json
-class_name GitHubAuth extends Node
-signal code_ready(user_code: String, verification_uri: String)
-signal signed_in(token: String)
-signal failed(reason: String)
-func sign_in(client_id := CLIENT_ID) -> void
-static func load_token() -> String
-static func forget_token() -> void
-```
+Main menu > **Host a game**: rendezvous URL (remembered), arena name,
+scenario, GitHub sign-in. Starting it begins the flight at once for the host
+and lists the arena. A small panel in the pause menu shows the rendezvous
+connection and the players in the arena, with a kick button. If rendezvous
+goes away the panel says so and the game carries on.
 
-### The arena app (`arena/`)
+Browsers throttle hidden tabs, so the arena asks its host to keep the tab
+visible (`ARCHITECTURE.md` section 13).
 
-`arena/arena.tscn` is the arena desktop app: a window with the rendezvous
-address, arena name, scenario, GitHub sign-in, status and the player list. It
-runs `SimServer` at 120 Hz with 30 snapshots a second, maps each WebRTC peer
-to a sim client, and keeps the rendezvous listing's player count current. Its
-last settings are saved in `user://arena.json`.
+### Join (`web/` + `crates/web`)
 
-```sh
-godot --path godot res://arena/arena.tscn                 # with a window
-godot --headless --path godot res://arena/arena.tscn -- \
-  --rendezvous wss://... --name "Den" --scenario hollow-core --token <token>
-```
-
-An exported arena build uses an export preset with the custom feature `arena`
-and `application/run/main_scene.arena="res://arena/arena.tscn"` in
-`project.godot`, so it opens straight into the arena.
+Main menu > **Join**: rendezvous URL (remembered), GitHub sign-in (the code is
+copied to the clipboard and github.com/login/device opens in a new tab), and
+the arena list. Arenas that are full or run a different game version are
+greyed out. After the data channels open the flight starts. In multiplayer the
+pause key opens the menu without pausing the world, and if the arena
+connection drops, the game returns to the main menu and says so.
 
 ### Tests
 
-- `tests/net/test_webrtc_transport.gd` (GUT): a real WebRTC connection on one
-  machine, signalled directly.
-- `scripts/test-multiplayer.sh`: starts a rendezvous with dev sign-in, a
-  headless arena and `tests/e2e/join_probe.gd`, which finds the arena, joins
-  over WebRTC, flies for two seconds and checks the listing shows one player.
-  It then runs `tests/e2e/join_screen_probe.gd`, which does the same through
-  the game's own menus (Multiplayer, Find arenas, pick the arena) and checks a
-  remote flight starts. CI runs all of these.
-
-### The Join screen (`ui/join_screen.gd`)
-
-Main menu > Multiplayer. It takes the rendezvous address (remembered in
-settings), GitHub sign-in (the code is copied to the clipboard and the browser
-opens github.com/login/device), and the arena list. Arenas that are full or run
-a different game version are greyed out. After `joined`, it says hello over
-the new transport and waits for the arena's `welcome`, then hands the session
-to `ui/main.gd` (`start_remote`), which starts the flight with it.
-`PHOENIX_DEV_TOKEN=dev:<login>` skips GitHub when testing against a rendezvous
-with `RENDEZVOUS_DEV_AUTH=1`.
-
-In multiplayer the pause key opens the menu without pausing the world, and if
-the arena connection drops, the game returns to the main menu and says so.
+- Rust unit tests for the arena's admission rules and message routing, with a
+  fake transport.
+- **Playwright multiplayer test** (`web/tests/`): starts a rendezvous with
+  `RENDEZVOUS_DEV_AUTH=1`, opens one page that hosts an arena and one that
+  joins it over WebRTC with a `dev:` token, flies for two seconds, and checks
+  that the arena lists two players. Both pages run in the same Chromium, so
+  no STUN is needed.
