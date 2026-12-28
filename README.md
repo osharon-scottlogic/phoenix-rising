@@ -1,9 +1,15 @@
 # Phoenix Rising
 
 A vibe-coded arcade 3D flyer over procedurally generated terrain, in the browser.
-Rust + Bevy compiled to WebAssembly, with a thin TypeScript shell.
+Rust + Bevy compiled to WebAssembly, with a thin TypeScript shell. Play alone, host a
+multiplayer game from your own browser tab, or join someone else's.
 
-- Design: [ARCHITECTURE.md](ARCHITECTURE.md) and [GAME_MECHANICS.md](GAME_MECHANICS.md)
+> A Godot 4 desktop version was tried and set aside after user testing showed players
+> prefer the browser. It is kept on the [`godot-version`](https://github.com/osharon-scottlogic/phoenix-rising/tree/godot-version) branch
+> for reference.
+
+- Design: [ARCHITECTURE.md](ARCHITECTURE.md), [GAME_MECHANICS.md](GAME_MECHANICS.md),
+  [SHIPS.md](SHIPS.md) and, for multiplayer, [RENDEZVOUS.md](RENDEZVOUS.md)
 - Rules for contributors and AI assistants: [CLAUDE.md](CLAUDE.md)
 
 ## Play locally
@@ -31,19 +37,21 @@ cd web && npm run dev            # http://localhost:5173
 | Esc | Release the controls (click the view to take them back) |
 | Gamepad | Left stick, RT gas, LT brake |
 
-## Run the multiplayer server
+## Multiplayer
 
-```sh
-cargo run -p phoenix-server          # ws://0.0.0.0:9001
-PHOENIX_SCENARIO=hollow-core cargo run -p phoenix-server   # another bundled scenario
-```
+Planned (see [RENDEZVOUS.md](RENDEZVOUS.md)); not built yet.
 
-In a Codespace, make port 9001 public to get a `wss://` URL. The client's
-"Join server" field is in place; joining a remote server lands in the next
-milestone.
+1. Someone starts a **rendezvous** server, usually in a GitHub Codespace, and shares its
+   `wss://` address.
+2. A player picks **Host a game** in the main menu. Their tab becomes the **arena**: it runs
+   the game for everyone and they play in it too. Keep that tab open and visible.
+3. Others pick **Join**, enter the rendezvous address, sign in with GitHub and pick the arena.
+
+The old native WebSocket server (`cargo run -p phoenix-server`) still builds but can't be
+joined from the client; it is retired once the browser arena works.
 
 ## Checks
 
 See [CLAUDE.md](CLAUDE.md#checks-before-a-pr). CI runs all of them on every pull
-request; merging to `main` deploys the client to GitHub Pages and publishes the
-server image to GHCR.
+request; merging to `main` deploys the client to GitHub Pages and, until the native server is
+retired, publishes its image to GHCR.
