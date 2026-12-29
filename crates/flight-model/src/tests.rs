@@ -241,7 +241,7 @@ fn a_hit_at_zero_shield_destroys_the_ship() {
     assert_eq!(end.health, 0.0);
     // Any further hit, even a light one, destroys it.
     let mut again = end;
-    again.position.y = 10.0;
+    again.position.y = 5.0;
     again.set_velocity(DVec3::new(0.0, -12.0, 0.0));
     let (dead, _) = run(again, Controls::NEUTRAL, &m, 0.0, 0.5);
     assert!(dead.destroyed);

@@ -4,7 +4,7 @@
   "description": "Armoured wedge bow, with the landing bay at the stern: land by flying in from behind.",
   "pilot_rank": "cadet",
   "cost": 46000,
-  "length": 150.0,
+  "length": 150.4,
   "hull_radius": 30.0,
   "mass": 600.0,
   "max_cargo": 200,

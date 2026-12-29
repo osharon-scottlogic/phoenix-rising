@@ -4,7 +4,7 @@
   "description": "Heavy armoured fighter with a four-nozzle thruster bank. Slow, but takes a beating.",
   "pilot_rank": "cadet",
   "cost": 1900,
-  "length": 12.0,
+  "length": 11.2,
   "hull_radius": 3.0,
   "mass": 16.0,
   "max_cargo": 4,

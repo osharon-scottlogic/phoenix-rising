@@ -4,7 +4,7 @@
   "description": "Two pincer arms reach round a central docking channel. The quickest carrier.",
   "pilot_rank": "cadet",
   "cost": 50000,
-  "length": 150.0,
+  "length": 141.9,
   "hull_radius": 30.0,
   "mass": 560.0,
   "max_cargo": 200,

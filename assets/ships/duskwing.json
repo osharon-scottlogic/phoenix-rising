@@ -4,7 +4,7 @@
   "description": "Stealth flying-wing bomber with internal bomb bays. The fastest frigate.",
   "pilot_rank": "cadet",
   "cost": 13500,
-  "length": 36.0,
+  "length": 36.5,
   "hull_radius": 9.0,
   "mass": 75.0,
   "max_cargo": 30,

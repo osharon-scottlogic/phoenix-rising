@@ -4,7 +4,7 @@
   "description": "Engine nacelles at mid-wing, with the wings splitting up and down outboard.",
   "pilot_rank": "cadet",
   "cost": 4300,
-  "length": 20.0,
+  "length": 19.1,
   "hull_radius": 5.0,
   "mass": 28.0,
   "max_cargo": 10,

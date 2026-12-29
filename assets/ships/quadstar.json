@@ -4,7 +4,7 @@
   "description": "Four engine booms in an X round a compact pod. The most agile corvette.",
   "pilot_rank": "cadet",
   "cost": 4500,
-  "length": 19.6,
+  "length": 19.5,
   "hull_radius": 5.0,
   "mass": 29.0,
   "max_cargo": 10,

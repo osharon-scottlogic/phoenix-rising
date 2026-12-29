@@ -53,7 +53,9 @@ Terrain is procedurally generated from a seed (see `terrain-gen`). A map with a 
 
 ## 6. Damage and health
 
-- A single **health bar** (shown as shield) takes every kind of damage: weapons, collisions, acid. It can be repaired with repair kits.
+- A single **shield** takes every kind of damage: weapons, collisions, acid. It is measured in **hit points**, set per ship type (`SHIPS.md` section 4), and damage is in points, so a big ship shrugs off a knock that would hurt a small one.
+- The shield **does not recharge on its own**. Repair kits (and docking on a carrier) restore it.
+- **At zero the ship still flies, but the next hit of any kind destroys it**, however light. Even a crash big enough to take a full shield leaves the ship alive on zero.
 - **Collisions** (terrain, walls, other ships): damage depends on the speed into the surface (speed times angle), from a small scratch to a total loss. What survives bounces back with equal force (velocity reflected off the surface). The bounce then follows the nose like any other motion: the reflected velocity becomes forward or reverse speed plus an up or down kick, so the pilot keeps control.
 - **Water entry** uses the same rule with a much smaller damage multiplier. Ships can fly underwater, where water adds drag and acidity deals damage per second.
 
@@ -113,7 +115,7 @@ Two spheres sit in the bottom corners of the screen. Both use the same frame: le
 
 - **Thrust sphere (left)**: a small model of the ship in its current pitch and roll; the engines' thrust as an arrow, split into its x (right), y (up) and z (forward) parts, with gravity drawn for comparison; and a **red glow on the side the ship was hit from**, fading over about 1.5 s. The server reports the direction of every hit.
 - **Sonar sphere (right)**: a 3D view around the ship, which sits at the centre. It shows other ships, projectiles (once weapons exist), and echoes from the ground, map walls, ceiling and water surface. Neighbouring echoes are joined into a wire mesh so surfaces read as surfaces.
-  - **Range**: 10 times the ship's length (Hornet: 12 m, so 120 m). Bigger ships see further.
+  - **Range**: 10 times the ship's length (Vanguard: about 12 m, so about 120 m). Bigger ships see further.
   - **Line of sight**: sonar cannot see through anything solid. A ship behind a ridge or a wall is not shown, and nothing beyond the first surface echoes. Water is shown but does not block.
   - The rule lives in `sim` (`sim::sonar`), like every other rule. Today the client runs it on the snapshots it already has; when cloak arrives, the server stops sending hidden ships, so sonar cannot reveal them either.
 
@@ -132,4 +134,4 @@ Two spheres sit in the bottom corners of the screen. Both use the same frame: le
 - **Starting loadout** per scenario, and how pickups respawn.
 - **Turret limits**: how far each turret can rotate, and whether gunners share the ship's ammo.
 - **Other edge behaviours** (wrap, lose thrust): exact rules.
-- **Sonar range** of 10 ship lengths is under 1.5 s of flight at top speed for a Hornet. Tune once there is combat.
+- **Sonar range** of 10 ship lengths is under 1.5 s of flight at top speed for a Vanguard. Tune once there is combat.

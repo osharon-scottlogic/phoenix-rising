@@ -4,7 +4,7 @@
   "description": "Inverted-Y wings and a tall dorsal fin. Rolls faster than anything else in the sky.",
   "pilot_rank": "cadet",
   "cost": 1000,
-  "length": 8.2,
+  "length": 7.5,
   "hull_radius": 2.0,
   "mass": 5.5,
   "max_cargo": 1.5,

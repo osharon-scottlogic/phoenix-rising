@@ -4,7 +4,7 @@
   "description": "A wide armoured fortress with side sponsons and a ventral bomb bay.",
   "pilot_rank": "cadet",
   "cost": 12500,
-  "length": 38.0,
+  "length": 39.2,
   "hull_radius": 9.0,
   "mass": 100.0,
   "max_cargo": 30,

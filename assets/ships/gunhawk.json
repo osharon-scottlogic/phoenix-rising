@@ -4,7 +4,7 @@
   "description": "Space gunship: stepped armoured bridge, chin cannon and outrigger missile pods.",
   "pilot_rank": "cadet",
   "cost": 11000,
-  "length": 40.0,
+  "length": 40.1,
   "hull_radius": 9.0,
   "mass": 85.0,
   "max_cargo": 30,

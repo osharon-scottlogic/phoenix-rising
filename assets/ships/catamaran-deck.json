@@ -4,7 +4,7 @@
   "description": "Two hulls under one long open flight deck, with the command island on the right.",
   "pilot_rank": "cadet",
   "cost": 45000,
-  "length": 150.0,
+  "length": 146.8,
   "hull_radius": 30.0,
   "mass": 620.0,
   "max_cargo": 200,

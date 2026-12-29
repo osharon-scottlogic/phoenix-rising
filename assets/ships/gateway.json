@@ -4,7 +4,7 @@
   "description": "Enclosed armoured hangar with a single landing bay door at the bow.",
   "pilot_rank": "cadet",
   "cost": 48000,
-  "length": 151.0,
+  "length": 145.2,
   "hull_radius": 30.0,
   "mass": 680.0,
   "max_cargo": 200,

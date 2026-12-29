@@ -150,3 +150,21 @@ fn export_obj() {
         std::fs::write(format!("{dir}/{id}.obj"), out).unwrap();
     }
 }
+
+#[test]
+fn models_match_their_spec_files() {
+    for (id, spec) in phoenix_sim::roster() {
+        let b = build(id).unwrap();
+        let (min, max) = bounds(&b);
+        let length = (max.z - min.z) as f64;
+        assert!(
+            (length - spec.length).abs() < spec.length * 0.1,
+            "{id}: model {length} m, spec {} m",
+            spec.length
+        );
+        // Every gunner seat has a turret node of the same name.
+        for seat in spec.seats.iter().filter_map(|s| s.node.as_deref()) {
+            assert!(b.turrets.iter().any(|t| t.name == seat), "{id}: no node {seat}");
+        }
+    }
+}

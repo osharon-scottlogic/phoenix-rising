@@ -4,7 +4,7 @@
   "description": "Twin-boom strike fighter with multi-barrel wingtip guns.",
   "pilot_rank": "cadet",
   "cost": 1750,
-  "length": 12.2,
+  "length": 11.6,
   "hull_radius": 3.0,
   "mass": 13.0,
   "max_cargo": 4,

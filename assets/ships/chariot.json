@@ -4,7 +4,7 @@
   "description": "A massive engine block up front drags the pilot's pod behind it. Fast in a straight line.",
   "pilot_rank": "cadet",
   "cost": 1700,
-  "length": 12.6,
+  "length": 12.1,
   "hull_radius": 3.0,
   "mass": 14.0,
   "max_cargo": 4,

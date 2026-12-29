@@ -199,7 +199,8 @@ impl World {
                 ground = ground.max(self.terrain.height_at(x + r * a.cos(), z + r * a.sin()));
             }
         }
-        let y = ground.max(self.water_height()) + above;
+        // Big ships start higher, so their hull clears the ground too.
+        let y = ground.max(self.water_height()) + above + (tuning.hull_radius - 3.0).max(0.0);
         let mut state = ShipState::new(DVec3::new(x, y, z), heading, tuning, 0x5eed ^ id as u64);
         state.speed = self.scenario.spawn_speed;
         state

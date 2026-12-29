@@ -4,7 +4,7 @@
   "description": "Long-range assault frigate with a spinal slug cannon along its back.",
   "pilot_rank": "cadet",
   "cost": 11500,
-  "length": 42.0,
+  "length": 43.3,
   "hull_radius": 9.0,
   "mass": 78.0,
   "max_cargo": 30,

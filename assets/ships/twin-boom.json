@@ -4,7 +4,7 @@
   "description": "Heavy bomber: command pod between two engine booms, joined by a tail bridge.",
   "pilot_rank": "cadet",
   "cost": 12000,
-  "length": 39.0,
+  "length": 39.7,
   "hull_radius": 9.0,
   "mass": 92.0,
   "max_cargo": 30,

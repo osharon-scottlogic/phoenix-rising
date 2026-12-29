@@ -4,7 +4,7 @@
   "description": "Ribbed cylindrical hull with a bow bay door and an internal refuelling deck.",
   "pilot_rank": "cadet",
   "cost": 47000,
-  "length": 152.0,
+  "length": 149.6,
   "hull_radius": 30.0,
   "mass": 650.0,
   "max_cargo": 200,

@@ -4,7 +4,7 @@
   "description": "Patrol corvette: twin armoured hulls, quad engine block and a ventral missile launcher.",
   "pilot_rank": "cadet",
   "cost": 4200,
-  "length": 21.0,
+  "length": 19.9,
   "hull_radius": 5.0,
   "mass": 34.0,
   "max_cargo": 10,

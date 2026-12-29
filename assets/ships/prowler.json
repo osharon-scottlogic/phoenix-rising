@@ -4,7 +4,7 @@
   "description": "Stealth wedge with a retractable top turret. The fastest corvette.",
   "pilot_rank": "cadet",
   "cost": 4800,
-  "length": 20.4,
+  "length": 18.3,
   "hull_radius": 5.0,
   "mass": 27.0,
   "max_cargo": 10,

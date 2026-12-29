@@ -4,7 +4,7 @@
   "description": "Needle nose and vectoring nozzles. Quickest off the mark.",
   "pilot_rank": "cadet",
   "cost": 1100,
-  "length": 8.6,
+  "length": 8.3,
   "hull_radius": 2.0,
   "mass": 6.0,
   "max_cargo": 1.5,

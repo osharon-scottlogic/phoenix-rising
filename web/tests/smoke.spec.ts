@@ -55,3 +55,27 @@ test("the menu lists the scenarios and the tunnel maze starts", async ({ page })
 
   expect(errors, errors.join("\n")).toEqual([]);
 });
+
+test("the menu lists the 25 ships and a carrier flies", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("/");
+  await expect(page.locator("#menu")).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator("#ship option")).toHaveCount(25);
+  await expect(page.locator("#ship optgroup")).toHaveCount(5);
+  await expect(page.locator("#ship")).toHaveValue("vanguard");
+
+  await page.selectOption("#ship", "talon-claw");
+  await expect(page.locator("#ship-info")).toContainText("pincer");
+  await page.click("#start");
+  await expect(page.locator("#menu")).toBeHidden({ timeout: 45_000 });
+  await expect(page.locator("#pause-button")).toBeVisible({ timeout: 45_000 });
+  await page.waitForTimeout(1500);
+
+  expect(errors, errors.join("\n")).toEqual([]);
+});
