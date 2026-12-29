@@ -126,7 +126,31 @@ Two spheres sit in the bottom corners of the screen. Both use the same frame: le
 3. Bots for single-player.
 4. Further weapons, pickups, weight, multi-crew ships and other scenarios, one at a time.
 
-## 13. Open questions
+## 13. Ranks
+
+Every player has a rank, shown on the main menu ("Welcome back, ensign"). Each rank opens
+the next kind of mission:
+
+| # | Rank | Flies |
+|---|---|---|
+| 1 | Cadet | Training |
+| 2 | Ensign | Simple interceptor missions |
+| 3 | Sub-lieutenant | Wingman (2-ship missions) |
+| 4 | Lieutenant | Solo fighter missions |
+| 5 | Commander | 2-person corvette |
+| 6 | Captain | 4-person frigate or bomber |
+| 7 | Commodore | 6-person carrier |
+| 8 | Rear admiral | Leading 2+ ships |
+| 9 | Admiral | Leading 4+ ships |
+| 10 | Grand admiral | Leading 6+ ships |
+
+Everyone starts as a cadet. How a promotion is earned is open (section 14); until the
+campaign exists everyone stays a cadet. Ranks and stats are kept in the browser for now
+(`ARCHITECTURE.md` section 8).
+
+## 14. Open questions
+
+- **Promotions**: what earns the next rank (for example, a set of missions at the current rank), and whether a rank can be lost.
 
 - **Drift on gravity 0 maps** has nothing limiting it, so it becomes permanent free flight there. Accept, or cap its duration?
 - **Semi-auto aim** (the ship steers toward a crosshair): deferred. If it aims better than manual flight, it needs balancing before multiplayer.

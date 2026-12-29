@@ -38,6 +38,8 @@ scope for this document (see `GAME_MECHANICS.md` and `SHIPS.md`).
 
 **TypeScript is a thin shell**: page, menus, settings screens, loading screen, the Host and Join screens. It talks to Rust only through a small command/event API exposed by `crates/web`. No per-frame data crosses the WASM boundary.
 
+The site has two pages. The **landing page** (`web/index.html`) loads no WASM: a pixel-art scene, the title, a short description, GitHub sign-in (or "Fly as guest") and the **main menu** (Training, Campaign, Multiplayer, Settings), greeting the player by rank ("Welcome back, ensign"). **Training** opens the game page (`web/play.html`), which loads the engine and offers the scenario list. Campaign, Multiplayer and Settings are shown disabled until they are built; the Host and Join screens will sit under Multiplayer.
+
 ## 4. Repository layout
 
 ```
@@ -82,6 +84,7 @@ rendezvous/       Node + TypeScript rendezvous server (RENDEZVOUS.md)
 - **Rust is the single source of truth** for app state, modelled as Bevy `States`: `Loading`, `Menu`, `Flying`, `Paused` (single-player only).
 - TS sends commands (`start_flight`, `pause`, `host_game`, `join_arena`, ...) and renders only what Rust reports via events.
 - Exception: **settings** (including the last rendezvous URL and extra ICE servers) and the GitHub sign-in token are stored by TS in `localStorage` and passed to Rust at startup and on change.
+- For now the **player's profile and stats** (visits, flights, targets reached, best times, rank) are kept by TS in `localStorage`, per GitHub login (or one shared "guest" record). The game page updates them from Rust's events (`target_reached`). They move to a server once there is one to keep them.
 
 ## 9. Input
 
@@ -125,14 +128,15 @@ rendezvous/       Node + TypeScript rendezvous server (RENDEZVOUS.md)
   continues even if rendezvous goes away. The arena stays connected to rendezvous only to
   stay listed and accept new players.
 - **Join**: the main menu's Join screen takes a rendezvous URL (remembered in settings),
-  signs in with GitHub, lists arenas with player counts (full arenas and other game versions
+  uses the GitHub sign-in from the landing page, lists arenas with player counts (full arenas and other game versions
   greyed out) and joins one.
 - **Where the code lives**: the WebRTC transport, the rendezvous client and the arena host
   are Rust in `crates/web`, using `web-sys` (`RtcPeerConnection`, `RtcDataChannel`,
   `WebSocket`). Game messages never cross into TypeScript, keeping the "no per-frame data
   crosses the WASM boundary" rule. The TS shell only shows the Host and Join screens and
   sends commands (`host_game`, `find_arenas`, `join_arena`) and receives events (arena list,
-  sign-in code, joined, failed).
+  joined, failed). **GitHub sign-in** (the device flow) is TypeScript on the landing page,
+  because it happens before the engine loads; the token goes to Rust like a setting.
 - **Transport interface**: `game` sees one transport type for every case: in-process for
   single-player and for the host, WebRTC for a remote player. `sim::Server` sees one client
   per player whichever transport carries it.

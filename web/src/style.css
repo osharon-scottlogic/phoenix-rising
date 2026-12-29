@@ -43,3 +43,4 @@ summary { cursor: pointer; }
 #ship { font: inherit; padding: 0.35rem 0.5rem; border-radius: 0.4rem; background: #ffffff14; color: inherit; border: 1px solid #ffffff33; }
 #ship option, #ship optgroup { color: #111; }
 #ship-info { margin: 0; opacity: 0.85; font-size: 0.9rem; }
+.back { color: var(--accent); font-size: 0.9rem; }

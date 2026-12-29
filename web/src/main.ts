@@ -2,6 +2,7 @@
 // Rust; this file sends commands and renders the events Rust reports.
 
 import init, { on_event, protocol_version, send_command, start } from "./wasm/phoenix_web.js";
+import { recordFlight, recordTarget } from "./profile";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 
 interface ScenarioInfo {
@@ -53,6 +54,8 @@ const canvas = $<HTMLCanvasElement>("#phoenix");
 const screens = { loading: $("#loading"), menu: $("#menu"), paused: $("#paused"), outcome: $("#outcome") };
 let state: string = "loading";
 let captured = true;
+// The scenario being flown, for the player's best times.
+let flying: string | undefined;
 
 function send(c: Command): void {
   send_command(JSON.stringify(c));
@@ -103,6 +106,7 @@ function handle(e: GameEvent): void {
       $("#loading-bar").style.width = `${e.fraction * 100}%`;
       break;
     case "target_reached":
+      recordTarget(flying, e.seconds);
       $("#outcome-title").textContent = "Target reached!";
       $("#outcome-text").textContent = `You made it in ${e.seconds.toFixed(1)} seconds.`;
       show("outcome");
@@ -195,14 +199,17 @@ function wireUi(settings: Settings): void {
     if (ship) localStorage.setItem(SHIP_KEY, ship);
     describeShip();
   });
-  $("#start").addEventListener("click", () =>
-    send({ type: "start_flight", scenario: selectedScenario(), ship: selectedShip() }),
-  );
+  $("#start").addEventListener("click", () => {
+    flying = selectedScenario();
+    recordFlight();
+    send({ type: "start_flight", scenario: flying, ship: selectedShip() });
+  });
   $("#resume").addEventListener("click", () => send({ type: "resume" }));
   $("#pause-button").addEventListener("click", () => send({ type: "pause" }));
   document.querySelectorAll(".restart").forEach((b) =>
     b.addEventListener("click", () => {
       show(null);
+      recordFlight();
       send({ type: "restart" });
       focusGame();
     }),

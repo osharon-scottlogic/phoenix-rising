@@ -4,78 +4,57 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Phoenix Rising</title>
-    <link rel="stylesheet" href="./src/style.css" />
+    <meta name="description" content="A fast, arcade-flavoured flight game that runs in your browser." />
   </head>
-  <body>
-    <div id="stage">
-      <canvas id="phoenix" tabindex="0" aria-label="Game view"></canvas>
-    </div>
+  <body class="landing">
+    <canvas id="sky" aria-hidden="true"></canvas>
 
-    <section id="loading" class="overlay">
-      <h1>Phoenix Rising</h1>
-      <p id="loading-text">Loading the engine…</p>
-      <div class="progress"><div id="loading-bar"></div></div>
-    </section>
+    <main class="panel">
+      <h1 class="title"><span>Phoenix</span> <span>Rising</span></h1>
 
-    <section id="menu" class="overlay hidden">
-      <h1>Phoenix Rising</h1>
-      <fieldset id="scenarios">
-        <legend>Scenario</legend>
-        <!-- Filled from the list Rust reports at startup. -->
-      </fieldset>
-      <fieldset id="ships">
-        <legend>Ship</legend>
-        <!-- Filled from the roster Rust reports at startup. -->
-        <select id="ship" aria-label="Ship"></select>
-        <p id="ship-info"></p>
-      </fieldset>
-      <button id="start" class="primary">Start flight</button>
+      <section id="signed-out">
+        <p class="blurb">
+          Phoenix Rising is a fast, arcade-flavoured flight game that runs right in your browser. Throw a nimble
+          ship across open valleys, skim acid lakes and thread zero-gravity tunnel mazes. Learn to drift through
+          tight turns, race for the beacon before the terrain wins, and climb the ranks from cadet to grand admiral,
+          from your first training flight to leading a fleet against your friends.
+        </p>
+        <button id="sign-in" class="px-button primary">Sign in with GitHub</button>
+        <button id="guest" class="px-link">Fly as guest</button>
+        <details class="server">
+          <summary>Sign-in server</summary>
+          <label>Rendezvous address <input id="rendezvous-url" type="text" spellcheck="false" /></label>
+        </details>
+        <p id="sign-in-error" class="error hidden" role="alert"></p>
+      </section>
 
-      <form id="join" class="row">
-        <input id="join-url" type="url" placeholder="wss://your-server.example" required />
-        <button type="submit">Join server</button>
-      </form>
+      <section id="signing-in" class="hidden">
+        <p>Enter this code on GitHub:</p>
+        <p id="user-code" class="code"></p>
+        <p class="small" id="copied">Copied to your clipboard.</p>
+        <a id="open-github" class="px-button primary" href="https://github.com/login/device" target="_blank" rel="noopener">Open GitHub</a>
+        <p class="small waiting">Waiting for you to approve it…</p>
+        <button id="cancel-sign-in" class="px-link">Cancel</button>
+      </section>
 
-      <details>
-        <summary>Settings</summary>
-        <label class="row"><input id="invert-pitch" type="checkbox" /> Push up to climb (invert pitch)</label>
-        <label class="row">Speed blur <input id="speed-blur" type="range" min="0" max="1" step="0.05" /></label>
-      </details>
+      <section id="main-menu" class="hidden">
+        <div class="pilot">
+          <img id="avatar" alt="" width="48" height="48" />
+          <div>
+            <p id="greeting" class="greeting"></p>
+            <p id="pilot-name" class="small"></p>
+          </div>
+        </div>
+        <nav class="menu" aria-label="Main menu">
+          <a id="training" class="px-button primary" href="play.html">Training</a>
+          <button class="px-button" disabled>Campaign <span class="soon">soon</span></button>
+          <button class="px-button" disabled>Multiplayer <span class="soon">soon</span></button>
+          <button class="px-button" disabled>Settings <span class="soon">soon</span></button>
+        </nav>
+        <button id="sign-out" class="px-link">Sign out</button>
+      </section>
+    </main>
 
-      <details open>
-        <summary>Controls</summary>
-        <table class="keys">
-          <tr><td>W / S or ↑ / ↓</td><td>Nose down / up</td></tr>
-          <tr><td>A / D or ← / →</td><td>Roll left / right</td></tr>
-          <tr><td>Space or K</td><td>Gas</td></tr>
-          <tr><td>Shift or J</td><td>Brake (and reverse)</td></tr>
-          <tr><td>Gas + brake</td><td>Drift</td></tr>
-          <tr><td>P</td><td>Pause</td></tr>
-          <tr><td>Esc</td><td>Release the controls</td></tr>
-          <tr><td>Gamepad</td><td>Left stick, RT gas, LT brake</td></tr>
-        </table>
-      </details>
-      <p class="about" id="about"></p>
-    </section>
-
-    <section id="paused" class="overlay hidden">
-      <h2>Paused</h2>
-      <button id="resume" class="primary">Resume</button>
-      <button class="restart">Restart</button>
-      <button class="quit">Quit to menu</button>
-    </section>
-
-    <section id="outcome" class="overlay hidden">
-      <h2 id="outcome-title"></h2>
-      <p id="outcome-text"></p>
-      <button class="restart primary">Fly again</button>
-      <button class="quit">Quit to menu</button>
-    </section>
-
-    <button id="pause-button" class="hidden" title="Pause (P)">❚❚</button>
-    <div id="hint" class="hidden">Click the view to take the controls</div>
-    <div id="toast" class="hidden" role="alert"></div>
-
-    <script type="module" src="./src/main.ts"></script>
+    <script type="module" src="./src/landing.ts"></script>
   </body>
 </html>

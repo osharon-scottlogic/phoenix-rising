@@ -7,7 +7,7 @@ test("page loads, canvas renders, no console errors", async ({ page }) => {
   });
   page.on("pageerror", (err) => errors.push(err.message));
 
-  await page.goto("/");
+  await page.goto("/play.html");
   // Terrain generation finishes and Rust reports the menu state.
   await expect(page.locator("#menu")).toBeVisible({ timeout: 90_000 });
 
@@ -36,7 +36,7 @@ test("the menu lists the scenarios and the tunnel maze starts", async ({ page })
   });
   page.on("pageerror", (err) => errors.push(err.message));
 
-  await page.goto("/");
+  await page.goto("/play.html");
   await expect(page.locator("#menu")).toBeVisible({ timeout: 90_000 });
   const options = page.locator('#scenarios input[name="scenario"]');
   await expect(options).toHaveCount(2);
@@ -64,7 +64,7 @@ test("the menu lists the 25 ships and a carrier flies", async ({ page }) => {
   });
   page.on("pageerror", (err) => errors.push(err.message));
 
-  await page.goto("/");
+  await page.goto("/play.html");
   await expect(page.locator("#menu")).toBeVisible({ timeout: 90_000 });
   await expect(page.locator("#ship option")).toHaveCount(25);
   await expect(page.locator("#ship optgroup")).toHaveCount(5);
