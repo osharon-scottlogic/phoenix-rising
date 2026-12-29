@@ -1,0 +1,28 @@
+{
+  "name": "Catamaran",
+  "class": "interceptor",
+  "description": "Twin outrigger hulls round a central cockpit pod. Steady gun platform for an interceptor.",
+  "pilot_rank": "cadet",
+  "cost": 950,
+  "length": 8.5,
+  "hull_radius": 2.0,
+  "mass": 6.5,
+  "max_cargo": 1.5,
+  "max_speed": 135,
+  "max_reverse": 30,
+  "max_acceleration": 29,
+  "brake": 36.2,
+  "pitch_rate": 125,
+  "roll_rate": 230,
+  "shield": 60,
+  "fuel_capacity": 70,
+  "fuel_burn": 1.2,
+  "ammo_capacity": 300,
+  "gear": "none",
+  "seats": [
+    {
+      "kind": "pilot"
+    }
+  ],
+  "can_land_on_carrier": true
+}

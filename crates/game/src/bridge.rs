@@ -34,6 +34,9 @@ pub enum Command {
     StartFlight {
         #[serde(default)]
         scenario: Option<String>,
+        /// Ship id from [`ShellEvent::Ships`]; left out keeps the last pick.
+        #[serde(default)]
+        ship: Option<String>,
     },
     Pause,
     Resume,
@@ -59,6 +62,12 @@ pub enum ShellEvent {
         scenarios: Vec<ScenarioInfo>,
         loaded: String,
     },
+    /// The ships on offer, in menu order, and the default pick. Sent once
+    /// at startup.
+    Ships {
+        ships: Vec<ShipInfo>,
+        default: String,
+    },
     LoadingProgress {
         fraction: f32,
     },
@@ -80,6 +89,27 @@ pub struct ScenarioInfo {
     pub id: String,
     pub name: String,
     pub description: String,
+}
+
+/// One entry in the menu's ship list: enough to choose by.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShipInfo {
+    pub id: String,
+    pub name: String,
+    pub class: phoenix_protocol::ShipClass,
+    pub description: String,
+    /// Seats, pilot included.
+    pub crew: u32,
+    /// m
+    pub length: f64,
+    /// t
+    pub mass: f64,
+    /// m/s
+    pub max_speed: f64,
+    /// m/s²
+    pub max_acceleration: f64,
+    pub shield: f64,
+    pub cost: u32,
 }
 
 /// Shared queues. The game drains `commands` and fills `events`.

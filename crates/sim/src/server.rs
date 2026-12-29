@@ -58,7 +58,7 @@ impl Server {
         let players = self.clients.values().filter(|c| c.player.is_some()).count();
         let Some(client) = self.clients.get_mut(&id) else { return };
         match msg {
-            ClientMsg::Hello { protocol, name: _ } => {
+            ClientMsg::Hello { protocol, name: _, ship } => {
                 if client.player.is_some() {
                     return;
                 }
@@ -78,7 +78,7 @@ impl Server {
                 }
                 let player = self.next_player;
                 self.next_player += 1;
-                let ship = self.world.spawn_ship();
+                let ship = self.world.spawn_ship(crate::ship_type(ship.as_deref()));
                 let seat = SeatRef { ship, index: 0 };
                 let w = &mut self.world;
                 let ship_ref = w.ships.get_mut(&ship).expect("just spawned");
@@ -104,9 +104,10 @@ impl Server {
                     self.world.set_controls(seat, player, controls);
                 }
             }
-            ClientMsg::Restart => {
+            ClientMsg::Restart { ship } => {
                 if let Some(seat) = client.seat {
-                    self.world.respawn(seat.ship);
+                    let ship_type = ship.as_deref().map(|id| crate::ship_type(Some(id)));
+                    self.world.respawn(seat.ship, ship_type);
                 }
             }
             ClientMsg::Leave => self.disconnect(id),

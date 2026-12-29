@@ -1,0 +1,28 @@
+{
+  "name": "Apex Strider",
+  "class": "interceptor",
+  "description": "Needle nose and vectoring nozzles. Quickest off the mark.",
+  "pilot_rank": "cadet",
+  "cost": 1100,
+  "length": 8.6,
+  "hull_radius": 2.0,
+  "mass": 6.0,
+  "max_cargo": 1.5,
+  "max_speed": 150,
+  "max_reverse": 33,
+  "max_acceleration": 33,
+  "brake": 41.2,
+  "pitch_rate": 130,
+  "roll_rate": 250,
+  "shield": 50,
+  "fuel_capacity": 70,
+  "fuel_burn": 1.2,
+  "ammo_capacity": 300,
+  "gear": "none",
+  "seats": [
+    {
+      "kind": "pilot"
+    }
+  ],
+  "can_land_on_carrier": true
+}

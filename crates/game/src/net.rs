@@ -12,9 +12,10 @@ use phoenix_protocol::{
     ClientMsg, GameEvent, Outcome, PROTOCOL_VERSION, ScenarioDef, SeatRef, ServerMsg, ShipId,
     ShipSnapshot,
 };
+use phoenix_sim::flight_model::Tuning;
 use phoenix_sim::{ClientId, Server};
 
-use crate::bridge::{Bridge, ScenarioInfo, ShellEvent};
+use crate::bridge::{Bridge, ScenarioInfo, ShellEvent, ShipInfo};
 use crate::input::LocalControls;
 use crate::state::{AppState, LoadScenario, RestartFlight};
 
@@ -76,6 +77,8 @@ pub struct Net {
     /// Which bundled scenario the in-process server runs.
     pub scenario_id: String,
     pub scenario: ScenarioDef,
+    /// The ship picked in the menu, by roster id. Sent on join and restart.
+    pub ship: Option<String>,
     pub target: DVec3,
     pub tracks: HashMap<ShipId, ShipTrack>,
     pub input_tick: u64,
@@ -107,6 +110,7 @@ impl Net {
             seat: None,
             scenario_id: id.to_string(),
             scenario,
+            ship: None,
             target,
             tracks: HashMap::new(),
             input_tick: 0,
@@ -119,6 +123,15 @@ impl Net {
     pub fn local_ship(&self) -> Option<&ShipTrack> {
         self.seat.and_then(|s| self.tracks.get(&s.ship))
     }
+
+    /// Handling of the local ship's type (the picked one before joining).
+    pub fn local_tuning(&self) -> Tuning {
+        let t = match self.local_ship() {
+            Some(track) => track.curr.ship_type,
+            None => phoenix_sim::ship_type(self.ship.as_deref()),
+        };
+        Tuning::for_ship(phoenix_sim::ship_spec(t))
+    }
 }
 
 pub struct NetPlugin;
@@ -127,7 +140,7 @@ impl Plugin for NetPlugin {
     fn build(&self, app: &mut App) {
         let (first, _) = phoenix_sim::SCENARIOS[0];
         app.insert_resource(Net::local(first).expect("bundled scenario"))
-            .add_systems(Startup, announce_scenarios)
+            .add_systems(Startup, (announce_scenarios, announce_ships))
             .add_systems(Update, load_scenario.in_set(SwapScenario))
             .add_systems(Update, restart.run_if(on_message::<RestartFlight>))
             .add_systems(
@@ -153,10 +166,31 @@ fn announce_scenarios(bridge: Res<Bridge>, net: Res<Net>) {
     bridge.emit(ShellEvent::Scenarios { scenarios, loaded: net.scenario_id.clone() });
 }
 
+fn announce_ships(bridge: Res<Bridge>) {
+    let ships = phoenix_sim::roster()
+        .iter()
+        .map(|(id, s)| ShipInfo {
+            id: id.to_string(),
+            name: s.name.clone(),
+            class: s.class,
+            description: s.description.clone(),
+            crew: s.seats.len() as u32,
+            length: s.length,
+            mass: s.mass,
+            max_speed: s.max_speed,
+            max_acceleration: s.max_acceleration,
+            shield: s.shield,
+            cost: s.cost,
+        })
+        .collect();
+    bridge.emit(ShellEvent::Ships { ships, default: phoenix_sim::DEFAULT_SHIP.to_string() });
+}
+
 /// Replace the in-process server with one running the requested scenario.
 fn load_scenario(mut net: ResMut<Net>, mut load: MessageReader<LoadScenario>) {
     for msg in load.read() {
-        if let Some(fresh) = Net::local(&msg.id) {
+        if let Some(mut fresh) = Net::local(&msg.id) {
+            fresh.ship = net.ship.clone();
             *net = fresh;
         }
     }
@@ -164,9 +198,11 @@ fn load_scenario(mut net: ResMut<Net>, mut load: MessageReader<LoadScenario>) {
 
 fn restart(mut net: ResMut<Net>) {
     if net.seat.is_none() {
-        net.link.send(ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "pilot".into() });
+        let ship = net.ship.clone();
+        net.link.send(ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "pilot".into(), ship });
     } else {
-        net.link.send(ClientMsg::Restart);
+        let ship = net.ship.clone();
+        net.link.send(ClientMsg::Restart { ship });
     }
     net.finished = None;
     net.hits.clear();

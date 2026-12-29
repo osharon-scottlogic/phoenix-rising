@@ -1,0 +1,28 @@
+{
+  "name": "Chariot",
+  "class": "fighter",
+  "description": "A massive engine block up front drags the pilot's pod behind it. Fast in a straight line.",
+  "pilot_rank": "cadet",
+  "cost": 1700,
+  "length": 12.6,
+  "hull_radius": 3.0,
+  "mass": 14.0,
+  "max_cargo": 4,
+  "max_speed": 120,
+  "max_reverse": 26,
+  "max_acceleration": 28,
+  "brake": 35.0,
+  "pitch_rate": 85,
+  "roll_rate": 170,
+  "shield": 95,
+  "fuel_capacity": 100,
+  "fuel_burn": 1.6,
+  "ammo_capacity": 500,
+  "gear": "battery_or_slug_cannon",
+  "seats": [
+    {
+      "kind": "pilot"
+    }
+  ],
+  "can_land_on_carrier": true
+}

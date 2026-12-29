@@ -1,0 +1,28 @@
+{
+  "name": "Vanguard",
+  "class": "fighter",
+  "description": "Classic dogfighter with rotary nose guns. The baseline every other ship is tuned against.",
+  "pilot_rank": "cadet",
+  "cost": 1500,
+  "length": 12.0,
+  "hull_radius": 3.0,
+  "mass": 12.0,
+  "max_cargo": 4,
+  "max_speed": 110,
+  "max_reverse": 24,
+  "max_acceleration": 24,
+  "brake": 30.0,
+  "pitch_rate": 103,
+  "roll_rate": 200,
+  "shield": 100,
+  "fuel_capacity": 100,
+  "fuel_burn": 1.6,
+  "ammo_capacity": 500,
+  "gear": "battery_or_slug_cannon",
+  "seats": [
+    {
+      "kind": "pilot"
+    }
+  ],
+  "can_land_on_carrier": true
+}

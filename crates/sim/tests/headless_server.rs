@@ -31,7 +31,7 @@ fn twelve_bots_fly_for_a_simulated_minute() {
     for b in &bots {
         server.handle(
             b.id,
-            wire(&ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "bot".into() }),
+            wire(&ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "bot".into(), ship: None }),
         );
     }
     assert_eq!(server.player_count(), 12);
@@ -98,7 +98,10 @@ fn twelve_bots_fly_for_a_simulated_minute() {
 fn stale_clients_are_refused() {
     let mut server = Server::new(first_flight(), 1);
     let c = server.connect();
-    server.handle(c, ClientMsg::Hello { protocol: PROTOCOL_VERSION + 1, name: "old".into() });
+    server.handle(
+        c,
+        ClientMsg::Hello { protocol: PROTOCOL_VERSION + 1, name: "old".into(), ship: None },
+    );
     let out = server.take_outbox(c);
     assert!(matches!(out.as_slice(), [ServerMsg::Refused { .. }]));
     assert_eq!(server.player_count(), 0);
@@ -109,10 +112,16 @@ fn a_thirteenth_player_is_refused() {
     let mut server = Server::new(first_flight(), 1);
     for _ in 0..12 {
         let c = server.connect();
-        server.handle(c, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "p".into() });
+        server.handle(
+            c,
+            ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "p".into(), ship: None },
+        );
     }
     let late = server.connect();
-    server.handle(late, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "late".into() });
+    server.handle(
+        late,
+        ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "late".into(), ship: None },
+    );
     assert!(matches!(server.take_outbox(late).as_slice(), [ServerMsg::Refused { .. }]));
 }
 
@@ -122,7 +131,10 @@ fn players_cannot_fly_someone_elses_ship() {
     let a = server.connect();
     let b = server.connect();
     for c in [a, b] {
-        server.handle(c, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "p".into() });
+        server.handle(
+            c,
+            ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "p".into(), ship: None },
+        );
     }
     let a_seat = SeatRef { ship: 1, index: 0 };
     let gas = Controls { gas: true, ..Controls::NEUTRAL };

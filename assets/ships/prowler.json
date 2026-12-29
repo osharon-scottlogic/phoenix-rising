@@ -1,0 +1,33 @@
+{
+  "name": "Prowler",
+  "class": "corvette",
+  "description": "Stealth wedge with a retractable top turret. The fastest corvette.",
+  "pilot_rank": "cadet",
+  "cost": 4800,
+  "length": 20.4,
+  "hull_radius": 5.0,
+  "mass": 27.0,
+  "max_cargo": 10,
+  "max_speed": 110,
+  "max_reverse": 24,
+  "max_acceleration": 21,
+  "brake": 26.2,
+  "pitch_rate": 80,
+  "roll_rate": 155,
+  "shield": 170,
+  "fuel_capacity": 150,
+  "fuel_burn": 2.2,
+  "ammo_capacity": 750,
+  "gear": "both",
+  "seats": [
+    {
+      "kind": "pilot"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_top",
+      "arc": "upper_hemisphere"
+    }
+  ],
+  "can_land_on_carrier": true
+}

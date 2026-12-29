@@ -59,25 +59,31 @@ fn handle_commands(
     mut settings: ResMut<Settings>,
     mut restart: MessageWriter<RestartFlight>,
     mut load: MessageWriter<LoadScenario>,
-    net: Res<Net>,
+    mut net: ResMut<Net>,
 ) {
     for command in bridge.take_commands() {
         let now = *state.get();
         match command {
-            Command::StartFlight { scenario } if now == AppState::Menu => match scenario {
-                Some(id) if id != net.scenario_id => {
-                    if phoenix_sim::scenario(&id).is_some() {
-                        load.write(LoadScenario { id, then_fly: true });
-                        next.set(AppState::Loading);
-                    } else {
-                        bridge.emit(ShellEvent::Error { message: format!("No scenario {id}.") });
+            Command::StartFlight { scenario, ship } if now == AppState::Menu => {
+                if ship.is_some() {
+                    net.ship = ship;
+                }
+                match scenario {
+                    Some(id) if id != net.scenario_id => {
+                        if phoenix_sim::scenario(&id).is_some() {
+                            load.write(LoadScenario { id, then_fly: true });
+                            next.set(AppState::Loading);
+                        } else {
+                            bridge
+                                .emit(ShellEvent::Error { message: format!("No scenario {id}.") });
+                        }
+                    }
+                    _ => {
+                        restart.write(RestartFlight);
+                        next.set(AppState::Flying);
                     }
                 }
-                _ => {
-                    restart.write(RestartFlight);
-                    next.set(AppState::Flying);
-                }
-            },
+            }
             Command::Pause if now == AppState::Flying => next.set(AppState::Paused),
             Command::Resume if now == AppState::Paused => next.set(AppState::Flying),
             Command::Restart if matches!(now, AppState::Flying | AppState::Paused) => {

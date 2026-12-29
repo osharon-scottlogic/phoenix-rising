@@ -155,7 +155,7 @@ fn hard_ground_impact_damages_and_bounces() {
     let expected = impact_damage(40.0, &Tuning::default());
     assert!((impacts[0].damage - expected).abs() < 1e-9);
     assert!(end.velocity().y > 0.0, "bounced");
-    assert!((end.health - (1.0 - expected)).abs() < 1e-9);
+    assert!((end.health - (1.0 - expected / Tuning::default().shield)).abs() < 1e-9);
 }
 
 #[test]
@@ -230,13 +230,57 @@ fn ceiling_is_a_wall() {
 }
 
 #[test]
-fn crashing_hard_enough_destroys_the_ship() {
+fn a_hit_at_zero_shield_destroys_the_ship() {
     let m = map(0.0, None);
+    // A crash hard enough to take the whole shield leaves the ship flying
+    // on nothing.
     let mut s = ship_at(20.0, 0.0);
     s.set_velocity(DVec3::new(0.0, -110.0, 0.0));
     let (end, _) = run(s, Controls::NEUTRAL, &m, 0.0, 0.5);
-    assert!(end.destroyed);
+    assert!(!end.destroyed);
     assert_eq!(end.health, 0.0);
+    // Any further hit, even a light one, destroys it.
+    let mut again = end;
+    again.position.y = 10.0;
+    again.set_velocity(DVec3::new(0.0, -12.0, 0.0));
+    let (dead, _) = run(again, Controls::NEUTRAL, &m, 0.0, 0.5);
+    assert!(dead.destroyed);
+    assert_eq!(dead.health, 0.0);
+}
+
+#[test]
+fn cargo_slows_acceleration_and_turning_but_not_top_speed() {
+    let spec = ShipSpec {
+        name: "Test".into(),
+        class: phoenix_protocol::ShipClass::Fighter,
+        description: String::new(),
+        pilot_rank: phoenix_protocol::Rank::Cadet,
+        cost: 0,
+        length: 12.0,
+        hull_radius: 3.0,
+        mass: 10.0,
+        max_cargo: 5.0,
+        max_speed: 100.0,
+        max_reverse: 20.0,
+        max_acceleration: 20.0,
+        brake: 25.0,
+        pitch_rate: 90.0,
+        roll_rate: 180.0,
+        shield: 100.0,
+        fuel_capacity: 1250.0,
+        fuel_burn: 1.0,
+        ammo_capacity: 0,
+        gear: phoenix_protocol::GearRule::None,
+        seats: vec![],
+        can_land_on_carrier: true,
+        carrier: None,
+    };
+    // 1250 L of fuel is 1 t, so the ship is 10/11 as nimble.
+    let t = Tuning::for_ship(&spec);
+    let k = 10.0 / 11.0;
+    assert!((t.thrust - 20.0 * k).abs() < 1e-9);
+    assert!((t.pitch_rate - 90f64.to_radians() * k).abs() < 1e-9);
+    assert_eq!(t.max_speed, 100.0);
 }
 
 #[test]

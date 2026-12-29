@@ -12,7 +12,7 @@ use phoenix_sim::{SCENARIOS, Server, scenario, sonar::Surface};
 fn joined() -> Server {
     let mut server = Server::new(scenario("hollow-core").expect("bundled"), 1);
     let c = server.connect();
-    server.handle(c, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "p".into() });
+    server.handle(c, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "p".into(), ship: None });
     server
 }
 

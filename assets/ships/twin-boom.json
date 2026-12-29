@@ -1,0 +1,43 @@
+{
+  "name": "Twin-Boom",
+  "class": "frigate",
+  "description": "Heavy bomber: command pod between two engine booms, joined by a tail bridge.",
+  "pilot_rank": "cadet",
+  "cost": 12000,
+  "length": 39.0,
+  "hull_radius": 9.0,
+  "mass": 92.0,
+  "max_cargo": 30,
+  "max_speed": 78,
+  "max_reverse": 17,
+  "max_acceleration": 15,
+  "brake": 18.8,
+  "pitch_rate": 50,
+  "roll_rate": 95,
+  "shield": 440,
+  "fuel_capacity": 250,
+  "fuel_burn": 3.4,
+  "ammo_capacity": 1500,
+  "gear": "both",
+  "seats": [
+    {
+      "kind": "pilot"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_top",
+      "arc": "upper_hemisphere"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_bottom",
+      "arc": "lower_hemisphere"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_back",
+      "arc": "rear_cone"
+    }
+  ],
+  "can_land_on_carrier": false
+}

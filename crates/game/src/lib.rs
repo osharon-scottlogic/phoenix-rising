@@ -15,7 +15,7 @@ pub mod instruments;
 pub mod maze;
 pub mod net;
 pub mod origin;
-pub mod ship_model;
+pub mod ships;
 pub mod spheres;
 pub mod state;
 pub mod target_hud;

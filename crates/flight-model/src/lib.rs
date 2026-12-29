@@ -28,7 +28,7 @@
 //! There is no sideways slide.
 
 use glam::{DQuat, DVec3};
-pub use phoenix_protocol::{Controls, MapDef};
+pub use phoenix_protocol::{Controls, MapDef, ShipSpec};
 
 pub mod maze;
 pub use maze::MazeGeometry;
@@ -68,15 +68,18 @@ pub struct Tuning {
     /// Overall length of the hull, metres (`SHIPS.md` section 8). Sensors
     /// scale with it: the sonar reaches 10 lengths.
     pub length: f64,
+    /// Full shield, in hit points. Damage is in points; the state keeps
+    /// the shield as a fraction of this.
+    pub shield: f64,
     /// Impacts slower than this (m/s into the surface) do no damage.
     pub safe_impact_speed: f64,
-    /// Health lost per m/s of impact above the safe speed (health is 0..1).
+    /// Shield points lost per m/s of impact above the safe speed.
     pub impact_damage_per_mps: f64,
     /// Water entry uses the impact rule scaled by this.
     pub water_impact_multiplier: f64,
     /// Exponential drag underwater, 1/s.
     pub water_drag: f64,
-    /// Health per second underwater at acidity 1.
+    /// Shield points per second underwater at acidity 1.
     pub acid_damage_per_second: f64,
     /// Below this normal speed a contact stops instead of bouncing.
     pub rest_speed: f64,
@@ -105,14 +108,46 @@ impl Default for Tuning {
             drift_blend: 0.4,
             hull_radius: 3.0,
             length: 12.0,
+            shield: 100.0,
             safe_impact_speed: 5.0,
-            impact_damage_per_mps: 0.012,
+            impact_damage_per_mps: 1.2,
             water_impact_multiplier: 0.15,
             water_drag: 0.8,
-            acid_damage_per_second: 0.08,
+            acid_damage_per_second: 8.0,
             rest_speed: 3.0,
             restitution: 0.8,
             ground_friction: 0.6,
+        }
+    }
+}
+
+/// Mass of fuel, tonnes per litre.
+pub const FUEL_TONNES_PER_LITRE: f64 = 0.0008;
+/// Mass of ammunition, tonnes per round.
+pub const AMMO_TONNES_PER_ROUND: f64 = 0.002;
+
+impl Tuning {
+    /// Handling for a ship type carrying full fuel and ammo. Cargo mass
+    /// scales acceleration, braking and turn rates down by
+    /// `mass / (mass + cargo)`; top speed stays fixed (`SHIPS.md` section 4).
+    pub fn for_ship(spec: &ShipSpec) -> Tuning {
+        let cargo = (spec.fuel_capacity * FUEL_TONNES_PER_LITRE
+            + spec.ammo_capacity as f64 * AMMO_TONNES_PER_ROUND)
+            .min(spec.max_cargo);
+        let k = spec.mass / (spec.mass + cargo);
+        Tuning {
+            pitch_rate: spec.pitch_rate.to_radians() * k,
+            roll_rate: spec.roll_rate.to_radians() * k,
+            thrust: spec.max_acceleration * k,
+            brake: spec.brake * k,
+            max_speed: spec.max_speed,
+            max_reverse: spec.max_reverse,
+            fuel_capacity: spec.fuel_capacity,
+            fuel_burn: spec.fuel_burn,
+            hull_radius: spec.hull_radius,
+            length: spec.length,
+            shield: spec.shield,
+            ..Tuning::default()
         }
     }
 }
@@ -164,7 +199,8 @@ pub struct ShipState {
     pub orientation: DQuat,
     /// Litres.
     pub fuel: f64,
-    /// 0..1, shown as shield.
+    /// Shield, 0..1 of [`Tuning::shield`]. At 0 the ship still flies, but
+    /// the next hit of any kind destroys it.
     pub health: f64,
     pub drift: Drift,
     pub underwater: bool,
@@ -271,6 +307,10 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         return (s, report);
     }
     let c = controls.sanitised();
+    // A ship already at zero shield dies from the next hit.
+    let exposed = s.health <= 0.0;
+    let health_before = s.health;
+    let mut hit = false;
 
     // 1. Drift: both pedals held keeps the trajectory while the nose turns.
     let both = c.gas && c.brake;
@@ -366,7 +406,9 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         let drag = (-t.water_drag * dt).exp();
         s.speed *= drag;
         s.free *= drag;
-        s.health -= w.acidity * t.acid_damage_per_second * dt;
+        let acid = w.acidity * t.acid_damage_per_second * dt;
+        s.health -= acid / t.shield;
+        hit |= acid > 0.0;
     }
 
     // 9. Move.
@@ -378,7 +420,8 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         let vy = s.velocity().y;
         if s.underwater && !was_underwater && vy < 0.0 {
             let damage = impact_damage(-vy, t) * t.water_impact_multiplier;
-            s.health -= damage;
+            s.health -= damage / t.shield;
+            hit |= damage > 0.0;
             report.impacts.push(Impact { damage, speed: -vy, water: true, from: DVec3::NEG_Y });
         }
     } else {
@@ -426,8 +469,9 @@ pub fn step(state: &ShipState, controls: &Controls, env: &Env, dt: f64) -> (Ship
         }
     }
 
-    if s.health <= 0.0 {
-        s.health = 0.0;
+    hit |= s.health < health_before;
+    s.health = s.health.max(0.0);
+    if exposed && hit {
         s.destroyed = true;
         s.speed = 0.0;
         s.free = DVec3::ZERO;
@@ -451,7 +495,7 @@ fn collide(v: &mut DVec3, health: &mut f64, n: DVec3, t: &Tuning, report: &mut S
         return false;
     }
     let damage = impact_damage(into, t);
-    *health -= damage;
+    *health -= damage / t.shield;
     *v -= n * ((1.0 + t.restitution) * vn);
     report.impacts.push(Impact { damage, speed: into, water: false, from: -n });
     true

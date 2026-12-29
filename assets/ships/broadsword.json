@@ -1,0 +1,28 @@
+{
+  "name": "Broadsword",
+  "class": "fighter",
+  "description": "Heavy armoured fighter with a four-nozzle thruster bank. Slow, but takes a beating.",
+  "pilot_rank": "cadet",
+  "cost": 1900,
+  "length": 12.0,
+  "hull_radius": 3.0,
+  "mass": 16.0,
+  "max_cargo": 4,
+  "max_speed": 95,
+  "max_reverse": 21,
+  "max_acceleration": 21,
+  "brake": 26.2,
+  "pitch_rate": 85,
+  "roll_rate": 160,
+  "shield": 150,
+  "fuel_capacity": 100,
+  "fuel_burn": 1.6,
+  "ammo_capacity": 500,
+  "gear": "battery_or_slug_cannon",
+  "seats": [
+    {
+      "kind": "pilot"
+    }
+  ],
+  "can_land_on_carrier": true
+}
