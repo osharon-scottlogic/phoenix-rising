@@ -1,8 +1,12 @@
+import { NOZZLES, project, renderCorvette, type Pose } from "./corvette-sprite";
+
 // The landing page's pixel-art scene: a dusk sky, a striped sun, scrolling
-// mountains and a phoenix flapping across it, trailing embers. Drawn at a low
+// mountains and a corvette cruising across it, trailing engine sparks. Drawn at a low
 // resolution (180 pixels tall) and scaled up with no smoothing.
 
 const H = 180;
+const SW = 120; // the ship's drawing grid
+const SH = 80;
 
 const SKY = ["#0b1020", "#151638", "#26194d", "#40205e", "#652a66", "#933766", "#c44c5c", "#e8694f", "#ff8f4a"];
 const MOUNTAINS = [
@@ -10,7 +14,6 @@ const MOUNTAINS = [
   { color: "#2c1438", base: 142, amp: 16, speed: 9, seed: 2 },
   { color: "#170a22", base: 156, amp: 10, speed: 18, seed: 3 },
 ];
-const OUTLINE = "#2a0a12";
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
 function hash(n: number): number {
@@ -25,105 +28,6 @@ function noise(x: number, seed: number): number {
   const a = hash(i + seed * 1000);
   const b = hash(i + 1 + seed * 1000);
   return a + (b - a) * f * f * (3 - 2 * f);
-}
-
-type Grid = (string | null)[][];
-
-function inTriangle(px: number, py: number, a: number[], b: number[], c: number[]): boolean {
-  const d1 = (px - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (py - b[1]);
-  const d2 = (px - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (py - c[1]);
-  const d3 = (px - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (py - a[1]);
-  const neg = d1 < 0 || d2 < 0 || d3 < 0;
-  const pos = d1 > 0 || d2 > 0 || d3 > 0;
-  return !(neg && pos);
-}
-
-const BW = 64;
-const BH = 60;
-const OX = 36; // the bird's body centre inside its grid
-const OY = 30;
-
-/** One frame of the phoenix, facing right, as a small grid of colours with an outline. */
-function phoenix(t: number): Grid {
-  const g: Grid = Array.from({ length: BH }, () => Array<string | null>(BW).fill(null));
-  const set = (x: number, y: number, c: string) => {
-    const gx = Math.round(x + OX);
-    const gy = Math.round(y + OY);
-    if (gx >= 0 && gx < BW && gy >= 0 && gy < BH) g[gy][gx] = c;
-  };
-  const fill = (test: (x: number, y: number) => string | null) => {
-    for (let gy = 0; gy < BH; gy++)
-      for (let gx = 0; gx < BW; gx++) {
-        const c = test(gx - OX, gy - OY);
-        if (c) g[gy][gx] = c;
-      }
-  };
-
-  // Tail: four long flame feathers that fan out and sway, tipped with yellow.
-  for (let k = 0; k < 4; k++) {
-    for (let u = 0; u <= 1; u += 0.015) {
-      const x = -6 - u * (22 + k * 2);
-      const y = 1 + k * 0.8 + u * (1 + k * 3.2) + u * u * 3 + Math.sin(t * 4 + u * 5 + k * 1.7) * 1.8 * u;
-      const r = 1.1 * (1 - u) + 0.35;
-      const c = u > 0.8 ? "#ffd166" : u > 0.5 ? "#ff6b35" : k % 2 ? "#d7263d" : "#b0173a";
-      for (let dy = -r; dy <= r; dy += 0.5) set(x, y + dy, c);
-    }
-  }
-
-  // A wing seen from the side. phase 1 is fully up, -1 fully down; near 0 it
-  // points at the viewer and looks short. Primaries split into fingers.
-  const wing = (phase: number, dark: boolean) => {
-    const len = 6 + 22 * Math.abs(phase);
-    const ux0 = -0.42;
-    const uy0 = phase >= 0 ? -1 : 0.8;
-    const n = Math.hypot(ux0, uy0);
-    const u = [ux0 / n, uy0 / n];
-    // Chord points toward the tail, at right angles to the span.
-    const v = phase >= 0 ? [u[1], -u[0]] : [-u[1], u[0]];
-    if (v[0] > 0) {
-      v[0] = -v[0];
-      v[1] = -v[1];
-    }
-    const root = [1, -2];
-    fill((x, y) => {
-      const px = x - root[0];
-      const py = y - root[1];
-      const s = (px * u[0] + py * u[1]) / len;
-      const c = px * v[0] + py * v[1];
-      if (s < 0 || s > 1) return null;
-      if (c < -1.6 * Math.sin(Math.PI * Math.min(s, 0.9))) return null;
-      const chord = 9 * (1 - s) + 3;
-      if (c > chord) return null;
-      if (s > 0.5) {
-        const finger = Math.floor(c / 2.3);
-        if (c % 2.3 > 1.5 || s > 1 - finger * 0.09) return null;
-      }
-      if (dark) return s > 0.75 ? "#8c1530" : s > 0.45 ? "#b52a2f" : "#c4502a";
-      return s > 0.8 ? "#d7263d" : s > 0.55 ? "#ff6b35" : s > 0.25 ? "#ff9f43" : "#ffd166";
-    });
-  };
-  wing(Math.sin(t * 5 - 0.7), true);
-
-  // Body, head, beak, crest.
-  fill((x, y) => {
-    if ((x * x) / 64 + (y * y) / 12 <= 1) return y > 1 ? "#ffb347" : "#ff8a3d";
-    if ((x - 8.5) ** 2 + (y + 2.5) ** 2 <= 10) return "#ffd166";
-    if (inTriangle(x, y, [11, -3.5], [15.5, -2], [11, -0.5])) return "#fff1b8";
-    return null;
-  });
-  for (let i = 0; i < 5; i++) set(7 - i * 1.2, -5 - i * 0.9 - Math.sin(t * 6 + i) * 0.6, i < 2 ? "#ff6b35" : "#ffd166");
-  set(9.5, -3.5, "#1a0610");
-
-  wing(Math.sin(t * 5), false);
-
-  // Outline every empty pixel that touches the bird.
-  const out: Grid = g.map((row) => row.slice());
-  for (let y = 0; y < BH; y++)
-    for (let x = 0; x < BW; x++) {
-      if (g[y][x]) continue;
-      if (g[y - 1]?.[x] || g[y + 1]?.[x] || g[y][x - 1] || g[y][x + 1]) out[y][x] = OUTLINE;
-    }
-  return out;
 }
 
 interface Ember {
@@ -212,33 +116,43 @@ export function startScene(canvas: HTMLCanvasElement): () => void {
       }
     }
 
-    // The phoenix, bobbing as it flies.
+    // The corvette, bobbing and banking gently as it cruises.
     const narrow = W < H * 1.1;
     const bx = Math.round(narrow ? W * 0.55 : W * 0.72);
-    const by = Math.round((narrow ? 40 : 62) + Math.sin(t * 1.3) * 5);
-    const bird = phoenix(reduced ? 0.3 : t);
-    for (let y = 0; y < BH; y++)
-      for (let x = 0; x < BW; x++) {
-        const c = bird[y][x];
-        if (c) put(bx + x - OX, by + y - OY, c);
+    const tt = reduced ? 0.6 : t;
+    const by = Math.round((narrow ? 40 : 60) + Math.sin(tt * 1.3) * 4);
+    const pose: Pose = {
+      yaw: 0.28 + Math.sin(tt * 0.4) * 0.06,
+      pitch: 0.03 + Math.sin(tt * 1.3 + 1.2) * 0.03,
+      roll: 0.2 + Math.sin(tt * 0.7) * 0.1,
+      view: 0.58,
+      scale: narrow ? 2.6 : 3.4,
+    };
+    const ship = renderCorvette(pose, SW, SH, SW / 2, SH / 2);
+    for (let y = 0; y < SH; y++)
+      for (let x = 0; x < SW; x++) {
+        const c = ship[y][x];
+        if (c) put(bx + x - SW / 2, by + y - SH / 2, c);
       }
 
-    // Embers shed from the tail drift back and up, cooling as they go.
+    // Sparks shed from the engines drift back, cooling as they go.
     if (!reduced) {
-      if (Math.random() < 0.7) {
+      for (const n of NOZZLES) {
+        if (Math.random() > 0.35) continue;
+        const [nx, ny] = project(n, pose);
         embers.push({
-          x: bx - 30 + Math.random() * 8,
-          y: by + 6 + Math.random() * 8,
-          vx: -12 - Math.random() * 18,
-          vy: -4 - Math.random() * 8,
+          x: bx + nx + Math.random() * 2 - 1,
+          y: by + ny + Math.random() * 2 - 1,
+          vx: -30 - Math.random() * 25,
+          vy: -2 + Math.random() * 4,
           life: 1,
         });
       }
       for (const e of embers) {
         e.x += e.vx * dt;
         e.y += e.vy * dt;
-        e.life -= dt * 0.6;
-        put(e.x, e.y, e.life > 0.7 ? "#fff1a8" : e.life > 0.4 ? "#ffab52" : "#d7263d");
+        e.life -= dt * 0.9;
+        put(e.x, e.y, e.life > 0.75 ? "#fff1a8" : e.life > 0.45 ? "#ffab52" : "#d7263d");
       }
       while (embers.length > 0 && embers[0].life <= 0) embers.shift();
     }
