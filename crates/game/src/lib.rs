@@ -16,6 +16,7 @@ pub mod maze;
 pub mod net;
 pub mod origin;
 pub mod ships;
+pub mod sonar_view;
 pub mod spheres;
 pub mod state;
 pub mod target_hud;

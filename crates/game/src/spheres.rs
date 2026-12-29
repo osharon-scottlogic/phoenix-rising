@@ -3,16 +3,19 @@
 //! - **Left, thrust sphere**: the engines' thrust as a vector with its x, y
 //!   and z parts, gravity for comparison, a small wireframe of the ship in
 //!   its current attitude, and a red glow on the side the ship was hit from.
-//! - **Right, sonar sphere**: the ship at the centre, with ground, wall,
-//!   ceiling and water echoes and other ships (and later projectiles) within
-//!   sonar range. What the sonar can sense is decided by `sim::sonar`.
+//! - **Right, sonar sphere**: a miniature, low-detail model of the area
+//!   around the ship, which sits at the centre: ground, water, map walls and
+//!   ceiling, or the tunnels in a maze, cut off at the sonar range (see
+//!   [`crate::sonar_view`]). Other ships (and later projectiles) show as
+//!   markers on top. What the sonar can sense is decided by `sim::sonar`.
 //!
 //! Both spheres share one frame: level with the horizon and turned with the
 //! ship's heading, so "into the screen" is where the ship is going and "up"
 //! is always up. Pitch and roll show on the little ship; a tick marks north.
 //!
-//! Each sphere is drawn with gizmos on its own render layer, seen by a small
-//! camera whose viewport sits in the corner over a round UI backdrop.
+//! Each sphere is drawn on its own render layer, seen by a small camera whose
+//! viewport sits in the corner over a round UI backdrop. Lines are gizmos;
+//! the sonar's miniature is meshes, rebuilt with every scan.
 
 use bevy::camera::Viewport;
 use bevy::camera::visibility::RenderLayers;
@@ -24,12 +27,18 @@ use phoenix_sim::sonar::{self, ContactKind, SonarObject, SonarScan, Surface};
 use phoenix_sim::{TerrainGround, terrain_gen::Terrain};
 
 use crate::net::Net;
+use crate::sonar_view;
 use crate::state::AppState;
 use crate::toon;
 
 /// Gizmos drawn only by the sphere cameras.
 #[derive(Default, Reflect, GizmoConfigGroup)]
 pub struct SphereGizmos;
+
+/// Sphere gizmos drawn over the sonar's miniature, so ships behind a hill
+/// (from the camera's point of view) still show.
+#[derive(Default, Reflect, GizmoConfigGroup)]
+pub struct SphereOverlay;
 
 const LAYER: usize = 7;
 /// Where each sphere lives in instrument space, far from each other so each
@@ -68,6 +77,17 @@ struct Label(Side);
 struct Sonar {
     scan: SonarScan,
     since: f32,
+    /// Where the last scan was taken: the miniature's meshes are relative to it.
+    origin: DVec3,
+}
+
+/// One part of the sonar's miniature.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum Mini {
+    Ground,
+    /// Water, walls and ceiling: see-through.
+    Surfaces,
+    Tunnels,
 }
 
 pub struct SpheresPlugin;
@@ -75,19 +95,56 @@ pub struct SpheresPlugin;
 impl Plugin for SpheresPlugin {
     fn build(&self, app: &mut App) {
         app.init_gizmo_group::<SphereGizmos>()
+            .init_gizmo_group::<SphereOverlay>()
             .init_resource::<Sonar>()
             .add_systems(Startup, setup)
             .add_systems(
                 Update,
-                (layout, age_hits, scan_sonar, (draw_thrust, draw_sonar, update_labels)).chain(),
+                (
+                    layout,
+                    age_hits,
+                    scan_sonar,
+                    (draw_thrust, place_miniature, draw_sonar, update_labels),
+                )
+                    .chain(),
             );
     }
 }
 
-fn setup(mut commands: Commands, mut store: ResMut<GizmoConfigStore>) {
+fn setup(
+    mut commands: Commands,
+    mut store: ResMut<GizmoConfigStore>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
     let (config, _) = store.config_mut::<SphereGizmos>();
     config.render_layers = RenderLayers::layer(LAYER);
     config.line.width = 2.0;
+    let (config, _) = store.config_mut::<SphereOverlay>();
+    config.render_layers = RenderLayers::layer(LAYER);
+    config.line.width = 2.0;
+    config.depth_bias = -1.0;
+
+    // The sonar's miniature. Colours are baked into the vertices; meshes are
+    // filled in by `scan_sonar`.
+    let solid = materials.add(toon::flat(Color::WHITE));
+    let see_through = materials.add(StandardMaterial {
+        alpha_mode: AlphaMode::Blend,
+        cull_mode: None,
+        ..toon::flat(Color::WHITE)
+    });
+    for (part, material) in
+        [(Mini::Ground, solid.clone()), (Mini::Surfaces, see_through), (Mini::Tunnels, solid)]
+    {
+        commands.spawn((
+            part,
+            Mesh3d(meshes.add(Mesh::from(Cuboid::default()))),
+            MeshMaterial3d(material),
+            Transform::from_translation(SONAR_CENTRE),
+            Visibility::Hidden,
+            RenderLayers::layer(LAYER),
+        ));
+    }
 
     for (side, centre, order) in [(Side::Thrust, THRUST_CENTRE, 1), (Side::Sonar, SONAR_CENTRE, 2)]
     {
@@ -246,8 +303,15 @@ fn age_hits(mut net: ResMut<Net>, time: Res<Time>) {
     net.hits.retain(|h| h.age < HIT_GLOW);
 }
 
-/// Run the sonar rule from `sim` a few times a second.
-fn scan_sonar(net: Res<Net>, time: Res<Time>, mut sonar: ResMut<Sonar>) {
+/// Run the sonar rule from `sim` a few times a second, and rebuild the
+/// miniature around where the ship is now.
+fn scan_sonar(
+    net: Res<Net>,
+    time: Res<Time>,
+    mut sonar: ResMut<Sonar>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut parts: Query<(&Mini, &Mesh3d, &mut Visibility)>,
+) {
     sonar.since += time.delta_secs();
     if sonar.since < SCAN_INTERVAL {
         return;
@@ -255,6 +319,9 @@ fn scan_sonar(net: Res<Net>, time: Res<Time>, mut sonar: ResMut<Sonar>) {
     sonar.since = 0.0;
     let Some(me) = net.local_ship() else {
         sonar.scan = SonarScan::default();
+        for (_, _, mut visibility) in &mut parts {
+            visibility.set_if_neq(Visibility::Hidden);
+        }
         return;
     };
     let own_id = me.curr.id;
@@ -267,13 +334,52 @@ fn scan_sonar(net: Res<Net>, time: Res<Time>, mut sonar: ResMut<Sonar>) {
                 position: DVec3::from_array(t.curr.position),
             }
         });
-    sonar.scan = sonar::scan(
-        &net.scenario.map,
-        &TerrainGround(&terrain),
-        DVec3::from_array(me.curr.position),
-        sonar::range(&net.local_tuning()),
-        others,
-    );
+    let map = &net.scenario.map;
+    let ground = TerrainGround(&terrain);
+    let origin = DVec3::from_array(me.curr.position);
+    let range = sonar::range(&net.local_tuning());
+    sonar.scan = sonar::scan(map, &ground, origin, range, others);
+    sonar.origin = origin;
+
+    let maze = MazeGeometry::of(map);
+    for (part, handle, mut visibility) in &mut parts {
+        let mesh = match (part, &maze) {
+            // A maze map's ground is only the floor under the grid.
+            (Mini::Ground, None) => Some(sonar_view::ground_mesh(&ground, map, origin, range)),
+            (Mini::Surfaces, _) => Some(sonar_view::surface_mesh(&ground, map, origin, range)),
+            (Mini::Tunnels, Some(maze)) => {
+                Some(sonar_view::tunnel_mesh(maze, &sonar.scan.echoes, origin, range))
+            }
+            _ => None,
+        }
+        .filter(|m| m.count_vertices() > 0);
+        let want = if mesh.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        visibility.set_if_neq(want);
+        if let Some(mesh) = mesh {
+            // The handle is held by the entity, so the asset is always there.
+            let _ = meshes.insert(handle.id(), mesh);
+        }
+    }
+}
+
+/// Keep the miniature in the sphere every frame: level, turned with the
+/// heading, and slid by how far the ship has moved since the scan.
+fn place_miniature(
+    net: Res<Net>,
+    time: Res<Time<Fixed>>,
+    sonar: Res<Sonar>,
+    mut parts: Query<&mut Transform, With<Mini>>,
+) {
+    let Some(frame) = Frame::of(&net, alpha(&time)) else { return };
+    let range = sonar::range(&net.local_tuning());
+    let placed = Transform {
+        translation: SONAR_CENTRE + frame.dir(sonar.origin - frame.position) / range as f32,
+        rotation: frame.inv.as_quat(),
+        scale: Vec3::splat(1.0 / range as f32),
+    };
+    for mut t in &mut parts {
+        t.set_if_neq(placed);
+    }
 }
 
 /// The shared display frame: level, turned with the ship's heading.
@@ -410,7 +516,7 @@ fn draw_sonar(
     time: Res<Time<Fixed>>,
     sonar: Res<Sonar>,
     mut g: Gizmos<SphereGizmos>,
-    mut neighbours: Local<Option<Vec<Vec<usize>>>>,
+    mut over: Gizmos<SphereOverlay>,
 ) {
     let alpha = alpha(&time);
     let Some(frame) = Frame::of(&net, alpha) else { return };
@@ -418,56 +524,15 @@ fn draw_sonar(
     let range = sonar::range(&net.local_tuning());
     shell(&mut g, c, Color::srgb(0.5, 1.0, 0.7));
     north_tick(&mut g, c, &frame);
-    // Range rings on the horizon plane at a third and two thirds.
     let level = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-    for r in [1.0 / 3.0, 2.0 / 3.0] {
-        g.circle(Isometry3d::new(c, level), r, Color::srgba(0.5, 1.0, 0.7, 0.15)).resolution(48);
-    }
-    // Our ship at the centre, nose and all.
-    let nose = frame.dir(frame.ship * DVec3::NEG_Z) * 0.12;
-    g.line(c - nose * 0.5, c + nose, Color::WHITE);
 
-    // Echoes are kept in world space, so they stay put as we fly between
-    // scans. Each echo is joined to the echoes of the neighbouring rays, so
-    // surfaces read as a wire mesh rather than loose dots.
-    // In a maze, each tunnel face the sonar touched is drawn as a square,
-    // like the tunnels in the main view.
-    if let Some(maze) = MazeGeometry::of(&net.scenario.map) {
-        draw_tunnel_faces(&mut g, c, &frame, range, &maze, &sonar.scan.echoes);
-    } else {
-        let neighbours = neighbours.get_or_insert_with(sonar::ray_neighbours);
-        let mut solid = vec![None; sonar::RAYS];
-        let mut water = vec![None; sonar::RAYS];
-        for echo in &sonar.scan.echoes {
-            let d = frame.dir(echo.position - frame.position) / range as f32;
-            let n = frame.dir(echo.normal);
-            let slot = if echo.surface == Surface::Water { &mut water } else { &mut solid };
-            slot[echo.ray] = Some((d, n, echo_colour(echo.surface, d.length(), n)));
-        }
-        // An edge longer than this (relative to its distance from the ship) spans
-        // a drop or a gap between separate surfaces, and is left out.
-        let spacing = (4.0 * std::f32::consts::PI / sonar::RAYS as f32).sqrt();
-        for layer in [&solid, &water] {
-            for (i, list) in neighbours.iter().enumerate() {
-                let Some((a, na, ca)) = layer[i] else { continue };
-                for &j in list {
-                    let Some((b, nb, cb)) = layer[j] else { continue };
-                    if a.length() > 1.0 || b.length() > 1.0 {
-                        continue;
-                    }
-                    if a.distance(b) > spacing * 2.5 * a.length().max(b.length()) + 0.04 {
-                        continue;
-                    }
-                    // Only join echoes on the same face: a tunnel wall and the
-                    // floor, or a near wall and a far one, stay apart.
-                    if !same_face(a, na, b, nb) {
-                        continue;
-                    }
-                    g.line_gradient(c + a, c + b, ca, cb);
-                }
-            }
-        }
-    }
+    // Our ship at the centre, small, in its attitude, over the miniature.
+    let rot = (frame.inv * frame.ship).as_quat();
+    let p = |v: Vec3| c + rot * (v * 0.13);
+    let (nose, tail) = (Vec3::new(0.0, 0.0, -0.9), Vec3::new(0.0, 0.0, 0.55));
+    let (lw, rw) = (Vec3::new(-0.8, -0.05, 0.3), Vec3::new(0.8, -0.05, 0.3));
+    over.linestrip([p(nose), p(lw), p(tail), p(rw), p(nose)], Color::WHITE);
+    over.line(p(nose), p(tail), Color::WHITE);
 
     // Contacts: the latest positions of whatever the last scan could see.
     for contact in &sonar.scan.contacts {
@@ -483,99 +548,17 @@ fn draw_sonar(
             continue;
         }
         let (colour, size) = match contact.kind {
-            ContactKind::Ship => (Color::srgb(1.0, 0.45, 0.2), 0.07),
+            ContactKind::Ship => (Color::srgb(1.0, 0.3, 0.35), 0.07),
             ContactKind::Projectile => (Color::srgb(1.0, 1.0, 0.3), 0.03),
         };
-        g.circle(Isometry3d::new(c + d, facing()), size, colour).resolution(16);
+        over.circle(Isometry3d::new(c + d, facing()), size, colour).resolution(16);
+        over.circle(Isometry3d::new(c + d, facing()), size * 0.5, colour).resolution(12);
         // A stalk to the horizon plane makes height above/below readable.
         let foot = Vec3::new(d.x, 0.0, d.z);
-        g.line(c + d, c + foot, colour.with_alpha(0.5));
-        g.circle(Isometry3d::new(c + foot, level), size * 0.5, colour.with_alpha(0.5))
+        over.line(c + d, c + foot, colour.with_alpha(0.6));
+        over.circle(Isometry3d::new(c + foot, level), size * 0.5, colour.with_alpha(0.6))
             .resolution(12);
     }
-}
-
-/// Outline every rock face that an echo landed on, clipped to the sonar
-/// range. Maze walls are flat squares on a grid, so this draws exactly what
-/// is there instead of a mesh stretched between scattered echoes.
-fn draw_tunnel_faces(
-    g: &mut Gizmos<SphereGizmos>,
-    c: Vec3,
-    frame: &Frame,
-    range: f64,
-    maze: &MazeGeometry,
-    echoes: &[sonar::Echo],
-) {
-    let s = maze.maze.cell_size;
-    let mut faces: Vec<([i64; 3], usize, bool, Surface)> = Vec::new();
-    for echo in echoes.iter().filter(|e| e.surface != Surface::Water) {
-        let n = echo.normal;
-        let Some(axis) = (0..3).find(|&i| n[i].abs() > 0.99) else { continue };
-        // The rock cell just behind the echo owns the face.
-        let cell = maze.cell(echo.position - n * 0.05);
-        let face = (cell, axis, n[axis] > 0.0, echo.surface);
-        if !faces.iter().any(|f| f.0 == face.0 && f.1 == face.1 && f.2 == face.2) {
-            faces.push(face);
-        }
-    }
-    for (cell, axis, positive, surface) in faces {
-        let min = maze.origin + DVec3::new(cell[0] as f64, cell[1] as f64, cell[2] as f64) * s;
-        let mut normal = DVec3::ZERO;
-        normal[axis] = if positive { 1.0 } else { -1.0 };
-        let mut base = min;
-        if positive {
-            base[axis] += s;
-        }
-        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-        let (mut du, mut dv) = (DVec3::ZERO, DVec3::ZERO);
-        du[u] = s;
-        dv[v] = s;
-        let corners = [base, base + du, base + du + dv, base + dv];
-        let n = frame.dir(normal);
-        for k in 0..4 {
-            let (a, b) = (corners[k], corners[(k + 1) % 4]);
-            // Split each edge so the part outside the range can be dropped.
-            const PARTS: usize = 8;
-            for p in 0..PARTS {
-                let pa = a.lerp(b, p as f64 / PARTS as f64);
-                let pb = a.lerp(b, (p + 1) as f64 / PARTS as f64);
-                let da = frame.dir(pa - frame.position) / range as f32;
-                let db = frame.dir(pb - frame.position) / range as f32;
-                if da.length() > 1.0 || db.length() > 1.0 {
-                    continue;
-                }
-                g.line_gradient(
-                    c + da,
-                    c + db,
-                    echo_colour(surface, da.length(), n),
-                    echo_colour(surface, db.length(), n),
-                );
-            }
-        }
-    }
-}
-
-/// True when two echoes (positions and normals in the display frame) lie on
-/// one face: facing the same way, and in roughly the same plane, which allows
-/// for rolling terrain.
-fn same_face(a: Vec3, na: Vec3, b: Vec3, nb: Vec3) -> bool {
-    let off_plane = (b - a).dot(na).abs().max((a - b).dot(nb).abs());
-    na.dot(nb) > 0.9 && off_plane < 0.25 * a.distance(b) + 0.01
-}
-
-/// Echo colour by surface, shaded by which way the face points (so floors,
-/// walls and ceilings of a tunnel read apart) and fading towards the edge of
-/// the range.
-fn echo_colour(surface: Surface, distance: f32, normal: Vec3) -> Color {
-    let fade = (1.15 - distance).clamp(0.25, 1.0);
-    let light = Vec3::new(0.35, 1.0, 0.55).normalize();
-    let shade = 0.55 + 0.45 * normal.dot(light).max(0.0);
-    let (r, g, b, a) = match surface {
-        Surface::Ground => (0.4, 1.0, 0.45, 0.9),
-        Surface::Wall | Surface::Ceiling => (1.0, 0.75, 0.3, 0.95),
-        Surface::Water => (0.3, 0.6, 1.0, 0.7),
-    };
-    Color::srgba(r * shade, g * shade, b * shade, a * fade)
 }
 
 fn update_labels(
@@ -614,30 +597,5 @@ fn update_labels(
         if text.0 != s {
             text.0 = s;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn echoes_join_only_on_the_same_face() {
-        // Two points on a floor.
-        assert!(same_face(Vec3::new(0.0, -0.2, 0.0), Vec3::Y, Vec3::new(0.1, -0.2, 0.0), Vec3::Y));
-        // Floor and wall meeting in a corner.
-        assert!(!same_face(
-            Vec3::new(0.2, -0.2, 0.0),
-            Vec3::Y,
-            Vec3::new(0.2, -0.1, 0.0),
-            Vec3::NEG_X
-        ));
-        // Two parallel walls at different depths: same way, different planes.
-        assert!(!same_face(
-            Vec3::new(0.2, 0.0, 0.0),
-            Vec3::NEG_X,
-            Vec3::new(0.6, 0.0, 0.05),
-            Vec3::NEG_X
-        ));
     }
 }

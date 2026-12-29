@@ -335,7 +335,7 @@ fn chunk_mesh(chunk: &Chunk, water_level: f64, amplitude: f64) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
 }
 
-fn ground_colour(h: f64, up: f32, water: f64, amplitude: f64) -> Color {
+pub(crate) fn ground_colour(h: f64, up: f32, water: f64, amplitude: f64) -> Color {
     let rel = (h / amplitude) as f32;
     if h < water + 3.0 {
         palette::SAND // beach / lake bed
