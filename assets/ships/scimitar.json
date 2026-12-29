@@ -1,0 +1,28 @@
+{
+  "name": "Scimitar",
+  "class": "fighter",
+  "description": "Crescent wings curving forward to the nose and a fixed dorsal laser.",
+  "pilot_rank": "cadet",
+  "cost": 1600,
+  "length": 10.7,
+  "hull_radius": 3.0,
+  "mass": 11.0,
+  "max_cargo": 4,
+  "max_speed": 115,
+  "max_reverse": 25,
+  "max_acceleration": 25,
+  "brake": 31.2,
+  "pitch_rate": 110,
+  "roll_rate": 210,
+  "shield": 85,
+  "fuel_capacity": 100,
+  "fuel_burn": 1.6,
+  "ammo_capacity": 500,
+  "gear": "battery_or_slug_cannon",
+  "seats": [
+    {
+      "kind": "pilot"
+    }
+  ],
+  "can_land_on_carrier": true
+}

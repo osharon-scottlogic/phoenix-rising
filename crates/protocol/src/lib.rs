@@ -8,10 +8,12 @@ use serde::{Deserialize, Serialize};
 
 /// Checked on connect. Client and server are released together, so a mismatch
 /// means a stale build and the connection is refused.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 pub type PlayerId = u32;
 pub type ShipId = u32;
+/// Index of a ship type in the roster (`sim::SHIPS`, menu order).
+pub type ShipType = u16;
 
 /// Per-tick input for one seat. Produced by the client's input plugin, consumed
 /// by the authoritative simulation.
@@ -138,6 +140,122 @@ pub enum SeatKind {
     Gunner,
 }
 
+/// Ship classes, smallest first (`SHIPS.md` section 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShipClass {
+    Interceptor,
+    Fighter,
+    Corvette,
+    Frigate,
+    Carrier,
+}
+
+/// Pilot ranks. Ships name the lowest rank that may fly them; campaigns
+/// will add higher ranks later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Rank {
+    Cadet,
+}
+
+/// Which optional gear a hull can carry (`SHIPS.md` section 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GearRule {
+    /// Neither battery nor slug cannon.
+    None,
+    /// One of the two, picked at spawn.
+    BatteryOrSlugCannon,
+    Both,
+}
+
+/// Where a turret can aim (`SHIPS.md` section 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurretArc {
+    UpperHemisphere,
+    LowerHemisphere,
+    LeftHemisphere,
+    RightHemisphere,
+    /// About 120 degrees round the tail.
+    RearCone,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SeatSpec {
+    pub kind: SeatKind,
+    /// Gunners: the turret node in the model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arc: Option<TurretArc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CarrierSpec {
+    /// The biggest class that can land on the deck.
+    pub largest_lander: ShipClass,
+    /// How many ships can be docked at once.
+    pub docking_slots: u32,
+}
+
+/// One ship type, loaded from `assets/ships/<id>.json` (`SHIPS.md`
+/// section 9). Units: metres, tonnes, seconds, degrees, litres.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShipSpec {
+    pub name: String,
+    pub class: ShipClass,
+    /// One line for the ship list in the menu.
+    #[serde(default)]
+    pub description: String,
+    pub pilot_rank: Rank,
+    /// Price in credits, for campaigns. Unused for now.
+    pub cost: u32,
+    /// Overall length, m. Sets sonar range (10 lengths).
+    pub length: f64,
+    /// Collision sphere radius, m.
+    pub hull_radius: f64,
+    /// Empty mass, t.
+    pub mass: f64,
+    /// Most fuel, ammo and gear the hull can carry, t.
+    pub max_cargo: f64,
+    /// Top forward speed, m/s.
+    pub max_speed: f64,
+    /// Top reverse speed, m/s.
+    pub max_reverse: f64,
+    /// Acceleration from gas with no cargo, m/s². Cargo lowers it.
+    pub max_acceleration: f64,
+    /// Deceleration from brake with no cargo, m/s².
+    pub brake: f64,
+    /// Nose up/down rate at full stick with no cargo, degrees/s.
+    pub pitch_rate: f64,
+    /// Roll rate at full stick with no cargo, degrees/s.
+    pub roll_rate: f64,
+    /// Hit points. Every kind of damage takes them; nothing recharges
+    /// them on its own (repair kits and carriers will). At zero the ship
+    /// still flies, but the next hit destroys it.
+    pub shield: f64,
+    /// Litres.
+    pub fuel_capacity: f64,
+    /// Litres per second while gas or brake is held.
+    pub fuel_burn: f64,
+    /// Rounds.
+    pub ammo_capacity: u32,
+    pub gear: GearRule,
+    /// Pilot first.
+    pub seats: Vec<SeatSpec>,
+    pub can_land_on_carrier: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrier: Option<CarrierSpec>,
+}
+
+impl ShipSpec {
+    pub fn from_json(s: &str) -> Result<ShipSpec, serde_json::Error> {
+        serde_json::from_str(s)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeatRef {
     pub ship: ShipId,
@@ -181,13 +299,14 @@ impl ScenarioDef {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ShipSnapshot {
     pub id: ShipId,
+    pub ship_type: ShipType,
     pub position: [f64; 3],
     pub velocity: [f64; 3],
     /// Quaternion x, y, z, w.
     pub rotation: [f64; 4],
     /// 0..1
     pub fuel: f64,
-    /// 0..1, shown as shield.
+    /// 0..1 of the ship type's full shield.
     pub health: f64,
     pub drifting: bool,
     /// Seconds until drift can be used again.
@@ -226,6 +345,10 @@ pub enum ClientMsg {
     Hello {
         protocol: u32,
         name: String,
+        /// Ship id from the roster (file name in `assets/ships`); `None`
+        /// or an unknown id flies the default ship.
+        #[serde(default)]
+        ship: Option<String>,
     },
     /// `tick` is the client's input sequence number, echoed for reconciliation.
     Controls {
@@ -233,7 +356,11 @@ pub enum ClientMsg {
         seat: SeatRef,
         controls: Controls,
     },
-    Restart,
+    /// Respawn, optionally in a different ship.
+    Restart {
+        #[serde(default)]
+        ship: Option<String>,
+    },
     Leave,
 }
 

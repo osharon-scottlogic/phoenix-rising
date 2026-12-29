@@ -89,7 +89,8 @@ fn follow(
     // Rigidly attached to the ship: the same offset and angle from the tail
     // whatever the ship does, so the ship never moves on screen. In a maze,
     // pull in along the boom rather than look out from inside the rock.
-    let boom = rot * CAMERA_OFFSET;
+    // Bigger ships sit further away, so they fill the same part of the view.
+    let boom = rot * CAMERA_OFFSET * (net.local_tuning().length / 12.0).max(0.6);
     let reach =
         MazeGeometry::of(&net.scenario.map).map_or(1.0, |m| clear_boom(&m, ship_pos.0, boom));
     pos.0 = ship_pos.0 + boom * reach;

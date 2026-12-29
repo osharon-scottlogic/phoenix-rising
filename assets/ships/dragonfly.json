@@ -1,0 +1,28 @@
+{
+  "name": "Dragonfly",
+  "class": "interceptor",
+  "description": "Four long wings and a bubble cockpit. Light and twitchy, the tightest turner.",
+  "pilot_rank": "cadet",
+  "cost": 850,
+  "length": 7.8,
+  "hull_radius": 2.0,
+  "mass": 4.5,
+  "max_cargo": 1.5,
+  "max_speed": 125,
+  "max_reverse": 28,
+  "max_acceleration": 32,
+  "brake": 40.0,
+  "pitch_rate": 150,
+  "roll_rate": 290,
+  "shield": 45,
+  "fuel_capacity": 70,
+  "fuel_burn": 1.2,
+  "ammo_capacity": 300,
+  "gear": "none",
+  "seats": [
+    {
+      "kind": "pilot"
+    }
+  ],
+  "can_land_on_carrier": true
+}

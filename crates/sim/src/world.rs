@@ -4,7 +4,7 @@ use glam::{DQuat, DVec3};
 use phoenix_flight_model::{self as fm, Env, Ground, MazeGeometry, ShipState, Tuning};
 use phoenix_protocol::{
     Controls, GameEvent, Goal, Outcome, PlayerId, ScenarioDef, SeatKind, SeatRef, ShipId,
-    ShipSnapshot,
+    ShipSnapshot, ShipType,
 };
 use phoenix_terrain_gen::Terrain;
 
@@ -33,6 +33,10 @@ pub struct Seat {
 #[derive(Debug, Clone)]
 pub struct Ship {
     pub id: ShipId,
+    /// Index into the roster (`crate::roster`).
+    pub ship_type: ShipType,
+    /// Handling for this ship type with its loadout.
+    pub tuning: Tuning,
     pub state: ShipState,
     pub seats: Vec<Seat>,
     pub spawned_at_tick: u64,
@@ -42,10 +46,12 @@ pub struct Ship {
 }
 
 impl Ship {
-    pub fn snapshot(&self, tuning: &Tuning) -> ShipSnapshot {
+    pub fn snapshot(&self) -> ShipSnapshot {
         let s = &self.state;
+        let tuning = &self.tuning;
         ShipSnapshot {
             id: self.id,
+            ship_type: self.ship_type,
             position: s.position.to_array(),
             velocity: s.velocity().to_array(),
             rotation: s.orientation.to_array(),
@@ -72,6 +78,7 @@ impl Ship {
 pub struct World {
     pub scenario: ScenarioDef,
     pub terrain: Terrain,
+    /// Handling of the default ship, for code that has no ship at hand.
     pub tuning: Tuning,
     pub ships: BTreeMap<ShipId, Ship>,
     pub tick: u64,
@@ -90,7 +97,7 @@ impl World {
         World {
             scenario,
             terrain,
-            tuning: Tuning::default(),
+            tuning: Tuning::for_ship(crate::ship_spec(crate::ship_type(None))),
             ships: BTreeMap::new(),
             tick: 0,
             target,
@@ -98,23 +105,29 @@ impl World {
         }
     }
 
-    /// Add a ship with a single pilot seat, placed at the spawn point (spread
-    /// sideways when several ships spawn), `spawn[2]` metres above the highest
-    /// ground within 300 m.
-    pub fn spawn_ship(&mut self) -> ShipId {
+    /// Add a ship of the given type with its seats from the roster, placed
+    /// at the spawn point (spread sideways when several ships spawn),
+    /// `spawn[2]` metres above the highest ground within 300 m.
+    pub fn spawn_ship(&mut self, ship_type: ShipType) -> ShipId {
         let id = self.next_ship;
         self.next_ship += 1;
-        let state = self.spawn_state(id);
+        let spec = crate::ship_spec(ship_type);
+        let ship_type = crate::valid_ship_type(ship_type);
+        let tuning = Tuning::for_ship(spec);
+        let state = self.spawn_state(id, &tuning);
+        let seats = spec
+            .seats
+            .iter()
+            .map(|seat| Seat { kind: seat.kind, occupant: None, controls: Controls::NEUTRAL })
+            .collect();
         self.ships.insert(
             id,
             Ship {
                 id,
+                ship_type,
+                tuning,
                 state,
-                seats: vec![Seat {
-                    kind: SeatKind::Pilot,
-                    occupant: None,
-                    controls: Controls::NEUTRAL,
-                }],
+                seats,
                 spawned_at_tick: self.tick,
                 finished: false,
                 thrust: DVec3::ZERO,
@@ -123,10 +136,31 @@ impl World {
         id
     }
 
-    pub fn respawn(&mut self, id: ShipId) {
-        let state = self.spawn_state(id);
+    /// Respawn a ship, switching it to `ship_type` if given. Seats keep
+    /// their occupants where the new type still has them.
+    pub fn respawn(&mut self, id: ShipId, ship_type: Option<ShipType>) {
         let tick = self.tick;
+        let Some(current) = self.ships.get(&id).map(|s| s.ship_type) else { return };
+        let ship_type = crate::valid_ship_type(ship_type.unwrap_or(current));
+        let spec = crate::ship_spec(ship_type);
+        let tuning = Tuning::for_ship(spec);
+        let state = self.spawn_state(id, &tuning);
         if let Some(ship) = self.ships.get_mut(&id) {
+            if ship.ship_type != ship_type {
+                let old = std::mem::take(&mut ship.seats);
+                ship.seats = spec
+                    .seats
+                    .iter()
+                    .enumerate()
+                    .map(|(i, seat)| Seat {
+                        kind: seat.kind,
+                        occupant: old.get(i).and_then(|s| s.occupant),
+                        controls: Controls::NEUTRAL,
+                    })
+                    .collect();
+                ship.ship_type = ship_type;
+            }
+            ship.tuning = tuning;
             ship.state = state;
             ship.spawned_at_tick = tick;
             ship.finished = false;
@@ -141,7 +175,7 @@ impl World {
         self.ships.remove(&id);
     }
 
-    fn spawn_state(&self, id: ShipId) -> ShipState {
+    fn spawn_state(&self, id: ShipId, tuning: &Tuning) -> ShipState {
         let [sx, sz, above] = self.scenario.spawn;
         let heading = self.scenario.spawn_heading_deg.to_radians();
         // Spread extra ships along the line perpendicular to the heading.
@@ -152,7 +186,7 @@ impl World {
         // spawn point itself instead.
         if let Some(maze) = MazeGeometry::of(&self.scenario.map) {
             let y = self.terrain.height_at(x, z).max(self.water_height()) + above;
-            if maze.sphere_contact(DVec3::new(x, y, z), self.tuning.hull_radius).is_some() {
+            if maze.sphere_contact(DVec3::new(x, y, z), tuning.hull_radius).is_some() {
                 (x, z) = (sx, sz);
             }
         }
@@ -165,9 +199,9 @@ impl World {
                 ground = ground.max(self.terrain.height_at(x + r * a.cos(), z + r * a.sin()));
             }
         }
-        let y = ground.max(self.water_height()) + above;
-        let mut state =
-            ShipState::new(DVec3::new(x, y, z), heading, &self.tuning, 0x5eed ^ id as u64);
+        // Big ships start higher, so their hull clears the ground too.
+        let y = ground.max(self.water_height()) + above + (tuning.hull_radius - 3.0).max(0.0);
+        let mut state = ShipState::new(DVec3::new(x, y, z), heading, tuning, 0x5eed ^ id as u64);
         state.speed = self.scenario.spawn_speed;
         state
     }
@@ -190,11 +224,11 @@ impl World {
     pub fn step(&mut self) -> Vec<GameEvent> {
         self.tick += 1;
         let ground = TerrainGround(&self.terrain);
-        let env = Env { map: &self.scenario.map, ground: &ground, tuning: &self.tuning };
         let Goal::ReachTarget { radius, .. } = self.scenario.goal;
         let mut events = Vec::new();
         for ship in self.ships.values_mut() {
             let controls = ship.pilot_controls();
+            let env = Env { map: &self.scenario.map, ground: &ground, tuning: &ship.tuning };
             let (next, report) = fm::step(&ship.state, &controls, &env, TICK_DT);
             ship.state = next;
             ship.thrust = report.thrust;
@@ -232,12 +266,12 @@ impl World {
             &self.scenario.map,
             &TerrainGround(&self.terrain),
             ship.state.position,
-            sonar::range(&self.tuning),
+            sonar::range(&ship.tuning),
             others,
         ))
     }
 
     pub fn snapshots(&self) -> Vec<ShipSnapshot> {
-        self.ships.values().map(|s| s.snapshot(&self.tuning)).collect()
+        self.ships.values().map(|s| s.snapshot()).collect()
     }
 }

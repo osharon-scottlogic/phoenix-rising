@@ -1,0 +1,28 @@
+{
+  "name": "Raptor Strike",
+  "class": "fighter",
+  "description": "Twin-boom strike fighter with multi-barrel wingtip guns.",
+  "pilot_rank": "cadet",
+  "cost": 1750,
+  "length": 11.6,
+  "hull_radius": 3.0,
+  "mass": 13.0,
+  "max_cargo": 4,
+  "max_speed": 105,
+  "max_reverse": 23,
+  "max_acceleration": 23,
+  "brake": 28.8,
+  "pitch_rate": 100,
+  "roll_rate": 190,
+  "shield": 110,
+  "fuel_capacity": 100,
+  "fuel_burn": 1.6,
+  "ammo_capacity": 500,
+  "gear": "battery_or_slug_cannon",
+  "seats": [
+    {
+      "kind": "pilot"
+    }
+  ],
+  "can_land_on_carrier": true
+}

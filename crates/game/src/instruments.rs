@@ -103,7 +103,7 @@ fn update_hud(
     let vel = DVec3::from_array(s.velocity);
     let rot = DQuat::from_array(s.rotation);
     let ground = terrain.height_at(pos.x, pos.z);
-    let tuning = phoenix_sim::flight_model::Tuning::default();
+    let tuning = net.local_tuning();
 
     let drift = if s.drifting {
         "DRIFTING".to_string()

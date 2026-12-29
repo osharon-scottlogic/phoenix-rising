@@ -46,6 +46,7 @@ pub mod palette {
     pub const LILAC: Color = Color::srgb(0.79, 0.65, 1.0);
     pub const HULL: Color = Color::srgb(0.9, 0.91, 0.94);
     pub const CANOPY: Color = Color::srgb(0.62, 0.95, 1.0);
+    pub const GUNMETAL: Color = Color::srgb(0.36, 0.37, 0.45);
     pub const FLAME: Color = Color::srgb(1.0, 0.55, 0.26);
     pub const YELLOW: Color = Color::srgb(1.0, 0.88, 0.4);
     pub const PINK: Color = Color::srgb(1.0, 0.36, 0.56);

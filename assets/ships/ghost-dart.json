@@ -1,0 +1,28 @@
+{
+  "name": "Ghost Dart",
+  "class": "interceptor",
+  "description": "Flat stealth arrowhead with ring-fan thrusters in the wings. The fastest ship there is.",
+  "pilot_rank": "cadet",
+  "cost": 1200,
+  "length": 7.3,
+  "hull_radius": 2.0,
+  "mass": 5.0,
+  "max_cargo": 1.5,
+  "max_speed": 155,
+  "max_reverse": 34,
+  "max_acceleration": 30,
+  "brake": 37.5,
+  "pitch_rate": 125,
+  "roll_rate": 240,
+  "shield": 40,
+  "fuel_capacity": 70,
+  "fuel_burn": 1.2,
+  "ammo_capacity": 300,
+  "gear": "none",
+  "seats": [
+    {
+      "kind": "pilot"
+    }
+  ],
+  "can_land_on_carrier": true
+}

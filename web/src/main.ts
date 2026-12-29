@@ -11,9 +11,24 @@ interface ScenarioInfo {
   description: string;
 }
 
+interface ShipInfo {
+  id: string;
+  name: string;
+  class: "interceptor" | "fighter" | "corvette" | "frigate" | "carrier";
+  description: string;
+  crew: number;
+  length: number;
+  mass: number;
+  max_speed: number;
+  max_acceleration: number;
+  shield: number;
+  cost: number;
+}
+
 type GameEvent =
   | { type: "state"; state: "loading" | "menu" | "flying" | "paused" }
   | { type: "scenarios"; scenarios: ScenarioInfo[]; loaded: string }
+  | { type: "ships"; ships: ShipInfo[]; default: string }
   | { type: "loading_progress"; fraction: number }
   | { type: "target_reached"; seconds: number }
   | { type: "destroyed" }
@@ -21,7 +36,7 @@ type GameEvent =
   | { type: "error"; message: string };
 
 type Command =
-  | { type: "start_flight"; scenario?: string }
+  | { type: "start_flight"; scenario?: string; ship?: string }
   | { type: "pause" }
   | { type: "resume" }
   | { type: "restart" }
@@ -83,6 +98,9 @@ function handle(e: GameEvent): void {
     case "scenarios":
       showScenarios(e.scenarios, e.loaded);
       break;
+    case "ships":
+      showShips(e.ships, e.default);
+      break;
     case "loading_progress":
       $("#loading-text").textContent = `Building the world… ${Math.round(e.fraction * 100)}%`;
       $("#loading-bar").style.width = `${e.fraction * 100}%`;
@@ -131,15 +149,60 @@ function showScenarios(list: ScenarioInfo[], loaded: string): void {
   }
 }
 
+// The menu's ship picker: one dropdown, grouped by class, smallest first.
+const SHIP_KEY = "phoenix-rising.ship";
+let ships: ShipInfo[] = [];
+
+function showShips(list: ShipInfo[], fallback: string): void {
+  ships = list;
+  const select = $<HTMLSelectElement>("#ship");
+  select.replaceChildren();
+  const groups = new Map<string, HTMLOptGroupElement>();
+  for (const s of list) {
+    let group = groups.get(s.class);
+    if (!group) {
+      group = document.createElement("optgroup");
+      group.label = s.class[0].toUpperCase() + s.class.slice(1) + "s";
+      groups.set(s.class, group);
+      select.append(group);
+    }
+    const option = document.createElement("option");
+    option.value = s.id;
+    option.textContent = s.name;
+    group.append(option);
+  }
+  const saved = localStorage.getItem(SHIP_KEY);
+  select.value = list.some((s) => s.id === saved) ? saved! : fallback;
+  describeShip();
+}
+
+function describeShip(): void {
+  const s = ships.find((x) => x.id === selectedShip());
+  if (!s) return;
+  const crew = s.crew === 1 ? "pilot only" : `crew ${s.crew}`;
+  $("#ship-info").textContent =
+    `${s.description} ${s.length} m, ${s.mass} t, ${crew}. Top speed ${s.max_speed} m/s, ` +
+    `acceleration ${s.max_acceleration} m/s², shield ${s.shield}. ${s.cost.toLocaleString()} credits.`;
+}
+
+function selectedShip(): string | undefined {
+  return $<HTMLSelectElement>("#ship").value || undefined;
+}
+
 function selectedScenario(): string | undefined {
   return document.querySelector<HTMLInputElement>('input[name="scenario"]:checked')?.value;
 }
 
 function wireUi(settings: Settings): void {
+  $("#ship").addEventListener("change", () => {
+    const ship = selectedShip();
+    if (ship) localStorage.setItem(SHIP_KEY, ship);
+    describeShip();
+  });
   $("#start").addEventListener("click", () => {
     flying = selectedScenario();
     recordFlight();
-    send({ type: "start_flight", scenario: flying });
+    send({ type: "start_flight", scenario: flying, ship: selectedShip() });
   });
   $("#resume").addEventListener("click", () => send({ type: "resume" }));
   $("#pause-button").addEventListener("click", () => send({ type: "pause" }));

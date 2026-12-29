@@ -1,0 +1,33 @@
+{
+  "name": "Split-Wing",
+  "class": "corvette",
+  "description": "Engine nacelles at mid-wing, with the wings splitting up and down outboard.",
+  "pilot_rank": "cadet",
+  "cost": 4300,
+  "length": 19.1,
+  "hull_radius": 5.0,
+  "mass": 28.0,
+  "max_cargo": 10,
+  "max_speed": 105,
+  "max_reverse": 23,
+  "max_acceleration": 21,
+  "brake": 26.2,
+  "pitch_rate": 82,
+  "roll_rate": 160,
+  "shield": 190,
+  "fuel_capacity": 150,
+  "fuel_burn": 2.2,
+  "ammo_capacity": 750,
+  "gear": "both",
+  "seats": [
+    {
+      "kind": "pilot"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_top",
+      "arc": "upper_hemisphere"
+    }
+  ],
+  "can_land_on_carrier": true
+}

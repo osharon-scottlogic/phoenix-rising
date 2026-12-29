@@ -1,0 +1,57 @@
+{
+  "name": "Aft-Bay",
+  "class": "carrier",
+  "description": "Armoured wedge bow, with the landing bay at the stern: land by flying in from behind.",
+  "pilot_rank": "cadet",
+  "cost": 46000,
+  "length": 150.4,
+  "hull_radius": 30.0,
+  "mass": 600.0,
+  "max_cargo": 200,
+  "max_speed": 56,
+  "max_reverse": 12,
+  "max_acceleration": 12.5,
+  "brake": 15.6,
+  "pitch_rate": 26,
+  "roll_rate": 50,
+  "shield": 1050,
+  "fuel_capacity": 500,
+  "fuel_burn": 6.0,
+  "ammo_capacity": 3000,
+  "gear": "both",
+  "seats": [
+    {
+      "kind": "pilot"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_top_front",
+      "arc": "upper_hemisphere"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_top_back",
+      "arc": "upper_hemisphere"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_left",
+      "arc": "left_hemisphere"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_right",
+      "arc": "right_hemisphere"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_bottom",
+      "arc": "lower_hemisphere"
+    }
+  ],
+  "can_land_on_carrier": false,
+  "carrier": {
+    "largest_lander": "corvette",
+    "docking_slots": 3
+  }
+}

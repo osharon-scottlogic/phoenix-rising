@@ -7,7 +7,7 @@ use phoenix_sim::{Server, first_flight};
 fn joined() -> (Server, u32) {
     let mut server = Server::new(first_flight(), 1);
     let c = server.connect();
-    server.handle(c, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "p".into() });
+    server.handle(c, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "p".into(), ship: None });
     server.take_outbox(c);
     (server, c)
 }
@@ -51,7 +51,7 @@ fn flying_into_the_target_wins_and_restart_resets() {
     }
     assert!(won.is_some(), "reaching the target must win");
 
-    server.handle(c, ClientMsg::Restart);
+    server.handle(c, ClientMsg::Restart { ship: None });
     let ship = &server.world.ships[&1];
     assert!(!ship.finished);
     assert!(ship.state.position.distance(target) > 1000.0, "back at the spawn");
@@ -61,7 +61,8 @@ fn flying_into_the_target_wins_and_restart_resets() {
 fn ships_side_by_side_see_each_other_on_sonar() {
     let (mut server, _) = joined();
     let c2 = server.connect();
-    server.handle(c2, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "q".into() });
+    server
+        .handle(c2, ClientMsg::Hello { protocol: PROTOCOL_VERSION, name: "q".into(), ship: None });
     let w = &server.world;
     // The second ship spawns 25 m to the side, well inside 120 m.
     let scan = w.sonar(1).expect("ship 1 exists");

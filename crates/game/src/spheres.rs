@@ -19,7 +19,7 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::math::{DQuat, DVec3};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use phoenix_sim::flight_model::{G, MazeGeometry, Tuning};
+use phoenix_sim::flight_model::{G, MazeGeometry};
 use phoenix_sim::sonar::{self, ContactKind, SonarObject, SonarScan, Surface};
 use phoenix_sim::{TerrainGround, terrain_gen::Terrain};
 
@@ -271,7 +271,7 @@ fn scan_sonar(net: Res<Net>, time: Res<Time>, mut sonar: ResMut<Sonar>) {
         &net.scenario.map,
         &TerrainGround(&terrain),
         DVec3::from_array(me.curr.position),
-        sonar::range(&Tuning::default()),
+        sonar::range(&net.local_tuning()),
         others,
     );
 }
@@ -362,7 +362,7 @@ fn draw_thrust(net: Res<Net>, time: Res<Time<Fixed>>, mut g: Gizmos<SphereGizmos
     g.linestrip([p(tail), p(fin), p(Vec3::new(0.0, 0.0, 0.2))], Color::srgb(1.0, 0.9, 0.5));
 
     // Thrust and its parts, scaled so full thrust reaches the shell.
-    let tuning = Tuning::default();
+    let tuning = net.local_tuning();
     let full = tuning.thrust.max(tuning.brake) as f32 / 0.95;
     let t = frame.dir(DVec3::from_array(me.curr.thrust)) / full;
     if t.length() > 1e-3 {
@@ -415,7 +415,7 @@ fn draw_sonar(
     let alpha = alpha(&time);
     let Some(frame) = Frame::of(&net, alpha) else { return };
     let c = SONAR_CENTRE;
-    let range = sonar::range(&Tuning::default());
+    let range = sonar::range(&net.local_tuning());
     shell(&mut g, c, Color::srgb(0.5, 1.0, 0.7));
     north_tick(&mut g, c, &frame);
     // Range rings on the horizon plane at a third and two thirds.
@@ -587,7 +587,7 @@ fn update_labels(
     let Some(frame) = Frame::of(&net, alpha(&time)) else { return };
     let Some(me) = net.local_ship() else { return };
     let t = frame.dir(DVec3::from_array(me.curr.thrust));
-    let range = sonar::range(&Tuning::default());
+    let range = sonar::range(&net.local_tuning());
     let ships = sonar.scan.contacts.iter().filter(|c| c.kind == ContactKind::Ship).count();
     let nearest = sonar
         .scan

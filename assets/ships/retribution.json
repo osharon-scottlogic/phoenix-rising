@@ -1,0 +1,43 @@
+{
+  "name": "Retribution",
+  "class": "frigate",
+  "description": "Long-range assault frigate with a spinal slug cannon along its back.",
+  "pilot_rank": "cadet",
+  "cost": 11500,
+  "length": 43.3,
+  "hull_radius": 9.0,
+  "mass": 78.0,
+  "max_cargo": 30,
+  "max_speed": 88,
+  "max_reverse": 19,
+  "max_acceleration": 17,
+  "brake": 21.2,
+  "pitch_rate": 52,
+  "roll_rate": 100,
+  "shield": 380,
+  "fuel_capacity": 250,
+  "fuel_burn": 3.4,
+  "ammo_capacity": 1500,
+  "gear": "both",
+  "seats": [
+    {
+      "kind": "pilot"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_top",
+      "arc": "upper_hemisphere"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_bottom",
+      "arc": "lower_hemisphere"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_back",
+      "arc": "rear_cone"
+    }
+  ],
+  "can_land_on_carrier": false
+}

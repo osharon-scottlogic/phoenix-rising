@@ -38,4 +38,9 @@ summary { cursor: pointer; }
 .scenario input { margin-top: 0.3rem; accent-color: var(--accent); }
 .scenario strong { display: block; }
 .scenario span { opacity: 0.8; font-size: 0.9rem; }
+#ships { width: min(28rem, 90vw); border: 1px solid #ffffff33; border-radius: 0.4rem; padding: 0.4rem 0.6rem 0.6rem; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+#ships legend { padding: 0 0.3rem; opacity: 0.8; }
+#ship { font: inherit; padding: 0.35rem 0.5rem; border-radius: 0.4rem; background: #ffffff14; color: inherit; border: 1px solid #ffffff33; }
+#ship option, #ship optgroup { color: #111; }
+#ship-info { margin: 0; opacity: 0.85; font-size: 0.9rem; }
 .back { color: var(--accent); font-size: 0.9rem; }

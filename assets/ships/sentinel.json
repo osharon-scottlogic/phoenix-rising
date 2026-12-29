@@ -1,0 +1,33 @@
+{
+  "name": "Sentinel",
+  "class": "corvette",
+  "description": "Patrol corvette: twin armoured hulls, quad engine block and a ventral missile launcher.",
+  "pilot_rank": "cadet",
+  "cost": 4200,
+  "length": 19.9,
+  "hull_radius": 5.0,
+  "mass": 34.0,
+  "max_cargo": 10,
+  "max_speed": 95,
+  "max_reverse": 21,
+  "max_acceleration": 19,
+  "brake": 23.8,
+  "pitch_rate": 72,
+  "roll_rate": 140,
+  "shield": 230,
+  "fuel_capacity": 150,
+  "fuel_burn": 2.2,
+  "ammo_capacity": 750,
+  "gear": "both",
+  "seats": [
+    {
+      "kind": "pilot"
+    },
+    {
+      "kind": "gunner",
+      "node": "turret_top",
+      "arc": "upper_hemisphere"
+    }
+  ],
+  "can_land_on_carrier": true
+}
