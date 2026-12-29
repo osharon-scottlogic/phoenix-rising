@@ -132,7 +132,7 @@ fn maze_meshes(maze: &MazeGeometry) -> (Mesh, Mesh) {
 /// overhead like a light from above. Each layer up is a little warmer so the
 /// levels of the mine are told apart. Checker tiles alternate in two hard
 /// steps so motion reads in a long tunnel.
-fn face_colour(dir: [i64; 3], layer: i64, light: bool) -> [f32; 4] {
+pub(crate) fn face_colour(dir: [i64; 3], layer: i64, light: bool) -> [f32; 4] {
     let base = match dir {
         [0, -1, 0] => palette::ROCK,
         [0, 1, 0] => Color::srgb(0.42, 0.4, 0.62),

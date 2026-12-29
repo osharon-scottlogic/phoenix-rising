@@ -60,8 +60,7 @@ pub enum Surface {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Echo {
     pub surface: Surface,
-    /// Which ray found it, so neighbouring echoes can be joined into a surface
-    /// (see [`ray_neighbours`]).
+    /// Which ray found it.
     pub ray: usize,
     /// World position of the echo.
     pub position: DVec3,
@@ -219,20 +218,6 @@ fn surface_normal(
     }
 }
 
-/// For each ray, the higher-numbered rays next to it on the sphere. Joining
-/// each echo to the echoes of these rays draws the surfaces as a wire mesh,
-/// with every edge listed once.
-pub fn ray_neighbours() -> Vec<Vec<usize>> {
-    let dirs: Vec<DVec3> = sphere_directions(RAYS).collect();
-    // Mean spacing between rays, as an angle's chord; neighbours sit within
-    // about 1.6 spacings on a Fibonacci lattice.
-    let spacing = (4.0 * std::f64::consts::PI / RAYS as f64).sqrt();
-    dirs.iter()
-        .enumerate()
-        .map(|(i, a)| (i + 1..RAYS).filter(|&j| a.distance(dirs[j]) < spacing * 1.6).collect())
-        .collect()
-}
-
 /// `n` unit vectors spread evenly over the sphere (Fibonacci lattice).
 fn sphere_directions(n: usize) -> impl Iterator<Item = DVec3> {
     let golden = std::f64::consts::PI * (3.0 - 5f64.sqrt());
@@ -374,20 +359,6 @@ mod tests {
             assert!((e.normal.abs().max_element() - 1.0).abs() < 1e-9, "{e:?}");
             assert!((e.normal.dot(to_centre) - 20.0).abs() < 0.1, "{e:?}");
         }
-    }
-
-    #[test]
-    fn every_ray_has_a_few_neighbours() {
-        let n = ray_neighbours();
-        let mut degree = vec![0; RAYS];
-        for (i, list) in n.iter().enumerate() {
-            for &j in list {
-                assert!(j > i);
-                degree[i] += 1;
-                degree[j] += 1;
-            }
-        }
-        assert!(degree.iter().all(|&d| (4..=10).contains(&d)), "{degree:?}");
     }
 
     #[test]
