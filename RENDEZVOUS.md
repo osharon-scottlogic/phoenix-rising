@@ -1,13 +1,12 @@
 # Phoenix Rising: Rendezvous and arenas
 
-Status: agreed design for the browser version, **not built yet** on this branch. How players
+Status: agreed design for the browser version. The rendezvous server and its GitHub sign-in
+endpoints are built; the arena, the WebRTC transport and the Host and Join screens are not yet. How players
 find an arena and get a direct connection to it. The game side is summarised in
 `ARCHITECTURE.md` section 10; this document owns the details.
 
-A rendezvous server, its Codespace setup and tests were built for the Godot version and
-live on the `godot-version` branch (`rendezvous/`, `.devcontainer/rendezvous/`). The
-messages below are the same ones, so that server can be brought across with small changes
-(section 4).
+The rendezvous server, its Codespace setup and tests were brought across from the Godot
+version (`godot-version` branch) with the sign-in endpoints of section 4 added.
 
 ## 1. The pieces
 
@@ -45,9 +44,6 @@ Rendezvous never carries game traffic. It is only a meeting point.
 
 ## 3. Running a rendezvous in a Codespace
 
-These steps work once `rendezvous/` and `.devcontainer/rendezvous/` are brought across from
-`godot-version`.
-
 Codespaces forward TCP only, over HTTPS at
 `https://<codespace-name>-<port>.app.github.dev`. A port marked Public needs no
 GitHub login to reach, and WebSockets work through it. No UDP, which is why
@@ -81,8 +77,21 @@ use `ws://localhost:8787`.
   (no CORS), so **rendezvous makes those two calls for the browser**:
   `POST /auth/device` returns the user code and a device code, and
   `POST /auth/token` with the device code returns the token once the player
-  has approved it. Rendezvous holds the client ID; it passes the token back
-  and keeps nothing. This is the change the Godot-era server needs.
+  has approved it. Rendezvous holds the client ID (`GITHUB_CLIENT_ID`, or the
+  default in `rendezvous/src/main.ts`); it passes the token back and keeps
+  nothing. Both endpoints answer on the same port as the WebSocket, with CORS
+  open (`Access-Control-Allow-Origin: *`). Without a client ID they answer
+  503 `sign_in_not_configured`.
+- Sign-in happens on the **landing page**, before the engine loads, so it is
+  TypeScript (`web/src/github-auth.ts`), not Rust. The landing page's
+  "Sign-in server" field holds the rendezvous address (remembered; default
+  `VITE_RENDEZVOUS_URL` at build time, else `ws://localhost:8787`). With no
+  rendezvous running, players can still **fly as a guest**.
+- **Setting up the OAuth App** (once): GitHub > Settings > Developer settings >
+  OAuth Apps > New OAuth App. Any homepage and callback URL will do (the device
+  flow doesn't use the callback); tick **Enable Device Flow**; copy the
+  **Client ID** into `DEFAULT_CLIENT_ID` in `rendezvous/src/main.ts` (it is not
+  a secret). No client secret is needed.
 - The token is requested with **no scopes**, so it can only read public
   profile information. That matters because the rendezvous host, who could be
   anyone, sees the token.
@@ -204,7 +213,7 @@ in single-player. The player sends `hello` with `PROTOCOL_VERSION` once
   answer join requests (full, wrong version, allow list), make offers, and map
   each peer connection to a `sim::Server` client. The host's own ship is
   client 1, on the in-process transport.
-- **`GitHubAuth`**: the device flow through rendezvous (section 4).
+- (GitHub sign-in is not here: it is TypeScript on the landing page, section 4.)
 
 All of them are polled once per frame, so no per-frame data crosses into
 TypeScript. The TS shell only drives the Host and Join screens through
@@ -223,9 +232,9 @@ visible (`ARCHITECTURE.md` section 13).
 
 ### Join (`web/` + `crates/web`)
 
-Main menu > **Join**: rendezvous URL (remembered), GitHub sign-in (the code is
-copied to the clipboard and github.com/login/device opens in a new tab), and
-the arena list. Arenas that are full or run a different game version are
+Main menu > **Join**: rendezvous URL (remembered), the GitHub sign-in from the
+landing page (the code is copied to the clipboard and github.com/login/device
+opens in a new tab; guests sign in here), and the arena list. Arenas that are full or run a different game version are
 greyed out. After the data channels open the flight starts. In multiplayer the
 pause key opens the menu without pausing the world, and if the arena
 connection drops, the game returns to the main menu and says so.

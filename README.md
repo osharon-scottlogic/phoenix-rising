@@ -24,6 +24,19 @@ scripts/build-wasm.sh --dev      # faster build; drop --dev for an optimised one
 cd web && npm run dev            # http://localhost:5173
 ```
 
+The site opens on the landing page. Pick **Fly as guest** (or sign in with GitHub, below),
+then **Training** to fly. The game page itself is `http://localhost:5173/play.html`.
+
+### Signing in with GitHub locally
+
+Sign-in goes through a rendezvous server ([RENDEZVOUS.md](RENDEZVOUS.md) section 4), which
+needs the game's GitHub OAuth App client ID:
+
+```sh
+cd rendezvous && npm ci
+GITHUB_CLIENT_ID=<client id> npm start     # ws://localhost:8787, the landing page's default
+```
+
 ### Controls
 
 | Keys | Action |

@@ -38,3 +38,4 @@ summary { cursor: pointer; }
 .scenario input { margin-top: 0.3rem; accent-color: var(--accent); }
 .scenario strong { display: block; }
 .scenario span { opacity: 0.8; font-size: 0.9rem; }
+.back { color: var(--accent); font-size: 0.9rem; }
