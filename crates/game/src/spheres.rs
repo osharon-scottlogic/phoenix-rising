@@ -1,7 +1,8 @@
 //! The two instrument spheres in the bottom corners.
 //!
-//! - **Left, thrust sphere**: the engines' thrust as a vector with its x, y
-//!   and z parts, gravity for comparison, a small wireframe of the ship in
+//! - **Left, thrust sphere**: the engines' thrust as a vector split into
+//!   its x, y and z parts on fixed axes (x across, y up, z into the screen
+//!   on a diagonal), gravity for comparison, a small wireframe of the ship in
 //!   its current attitude, and a red glow on the side the ship was hit from.
 //! - **Right, sonar sphere**: a miniature, low-detail model of the area
 //!   around the ship, which sits at the centre: ground, water, map walls and
@@ -448,6 +449,71 @@ fn north_tick(g: &mut Gizmos<SphereGizmos>, c: Vec3, frame: &Frame) {
     g.linestrip([at - right - up, at - right + up, at + right - up, at + right + up], white);
 }
 
+const AXIS_X: Color = Color::srgb(1.0, 0.3, 0.3);
+const AXIS_Y: Color = Color::srgb(0.3, 1.0, 0.4);
+const AXIS_Z: Color = Color::srgb(0.35, 0.6, 1.0);
+/// How long the depth axis is drawn, against the other two. Like an oblique
+/// drawing, depth is shortened so it reads as going into the screen.
+const DEPTH_SCALE: f32 = 0.6;
+
+/// The thrust sphere's axes, drawn on the plane through its centre that
+/// faces the camera: x exactly across the screen, y exactly up, and z (into
+/// the screen) on a fixed diagonal up and to the right. They don't move with
+/// the camera's slant, so a part never looks like another axis.
+struct ThrustAxes {
+    centre: Vec3,
+    right: Vec3,
+    up: Vec3,
+    depth: Vec3,
+}
+
+impl ThrustAxes {
+    fn new(centre: Vec3) -> Self {
+        // The sphere camera's own right and up (as `looking_at` builds
+        // them), so the axes are level and upright on screen.
+        let back = EYE.normalize();
+        let right = Vec3::Y.cross(back).normalize();
+        let up = back.cross(right);
+        let depth = (right + up).normalize() * DEPTH_SCALE;
+        ThrustAxes { centre, right, up, depth }
+    }
+
+    fn x(&self, v: f32) -> Vec3 {
+        self.right * v
+    }
+
+    fn y(&self, v: f32) -> Vec3 {
+        self.up * v
+    }
+
+    fn z(&self, v: f32) -> Vec3 {
+        self.depth * v
+    }
+
+    /// Faint axis lines through the centre, with a letter at each positive
+    /// end.
+    fn guides(&self, g: &mut Gizmos<SphereGizmos>) {
+        let c = self.centre;
+        for (axis, colour) in [(self.right, AXIS_X), (self.up, AXIS_Y), (self.depth, AXIS_Z)] {
+            g.line(c - axis * 0.9, c + axis * 0.9, colour.with_alpha(0.3));
+        }
+        let (r, u) = (self.right * 0.05, self.up * 0.065);
+        let colour = |c: Color| c.with_alpha(0.8);
+        // X, past the right end.
+        let at = c + self.right * 1.0;
+        g.line(at - r - u, at + r + u, colour(AXIS_X));
+        g.line(at - r + u, at + r - u, colour(AXIS_X));
+        // Y, above the top end.
+        let at = c + self.up * 1.0;
+        g.line(at - u * 0.2, at - u, colour(AXIS_Y));
+        g.line(at - u * 0.2, at - r + u, colour(AXIS_Y));
+        g.line(at - u * 0.2, at + r + u, colour(AXIS_Y));
+        // Z, past the far end of the depth axis.
+        let at = c + self.depth / DEPTH_SCALE * 0.72;
+        g.linestrip([at - r + u, at + r + u, at - r - u, at + r - u], colour(AXIS_Z));
+    }
+}
+
 fn draw_thrust(net: Res<Net>, time: Res<Time<Fixed>>, mut g: Gizmos<SphereGizmos>) {
     let Some(frame) = Frame::of(&net, alpha(&time)) else { return };
     let Some(me) = net.local_ship() else { return };
@@ -467,26 +533,33 @@ fn draw_thrust(net: Res<Net>, time: Res<Time<Fixed>>, mut g: Gizmos<SphereGizmos
     g.line(p(nose), p(tail), hull);
     g.linestrip([p(tail), p(fin), p(Vec3::new(0.0, 0.0, 0.2))], Color::srgb(1.0, 0.9, 0.5));
 
-    // Thrust and its parts, scaled so full thrust reaches the shell.
+    // Thrust and its parts, scaled so full thrust reaches the shell, drawn
+    // flat on the screen so each axis always points the same way.
     let tuning = net.local_tuning();
     let full = tuning.thrust.max(tuning.brake) as f32 / 0.95;
     let t = frame.dir(DVec3::from_array(me.curr.thrust)) / full;
+    // Forward is -z in the display frame; the axes use +z for forward.
+    let t = Vec3::new(t.x, t.y, -t.z);
+    let flat = ThrustAxes::new(c);
+    flat.guides(&mut g);
     if t.length() > 1e-3 {
-        g.arrow(c, c + t, Color::WHITE).with_tip_length(0.12);
-        for (part, colour) in [
-            (Vec3::new(t.x, 0.0, 0.0), Color::srgb(1.0, 0.3, 0.3)),
-            (Vec3::new(0.0, t.y, 0.0), Color::srgb(0.3, 1.0, 0.4)),
-            (Vec3::new(0.0, 0.0, t.z), Color::srgb(0.35, 0.6, 1.0)),
-        ] {
+        let (x, y, z) = (flat.x(t.x), flat.y(t.y), flat.z(t.z));
+        // Faint box from the parts to the real thrust, so the split reads.
+        let guide = Color::srgba(1.0, 1.0, 1.0, 0.3);
+        for (from, to) in [(x, x + z), (z, x + z), (x + z, x + y + z), (y, y + z), (z, y + z)] {
+            g.line(c + from, c + to, guide);
+        }
+        for (part, colour) in [(x, AXIS_X), (y, AXIS_Y), (z, AXIS_Z)] {
             if part.length() > 0.02 {
                 g.arrow(c, c + part, colour).with_tip_length(0.08);
             }
         }
+        g.arrow(c, c + x + y + z, Color::WHITE).with_tip_length(0.12);
     }
     // Gravity, for comparison with the upward part.
     let gravity = (G * net.scenario.map.gravity) as f32 / full;
     if gravity > 0.0 {
-        g.arrow(c, c - Vec3::Y * gravity, Color::srgba(0.7, 0.7, 0.7, 0.6)).with_tip_length(0.08);
+        g.arrow(c, c + flat.y(-gravity), Color::srgba(0.7, 0.7, 0.7, 0.6)).with_tip_length(0.08);
     }
 
     // Hits glow red on the side they came from, fading out.
