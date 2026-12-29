@@ -12,6 +12,7 @@
     "test:smoke": "playwright test"
   },
   "devDependencies": {
+    "@fontsource/press-start-2p": "^6.0.0",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
     "binaryen": "^134.0.0",
